@@ -14,7 +14,7 @@ const FILLER = new Set(("a an the i me my we us want need get give order some so
   + "food dish dishes meal lunch dinner breakfast snack snacks tonight today now eat nice good best tasty light spicy mild hot cheap "
   + "quick fast vegetarian jain gluten dairy free no non without under below one two three mujhe kuch khana hai chahiye ek do").split(" "));
 
-const words = (text: string) => text.toLowerCase().match(/[a-z]+/g) ?? [];
+const words = (text: string) => text.toLowerCase().match(/[a-z]+|[\u0900-\u0963]+/g) ?? [];
 
 const tokens = (text: string) => words(text)
   .filter((w) => !FILLER.has(w)).map((w) => SAME[w] ?? SAME[w.replace(/s$/, "")] ?? w);

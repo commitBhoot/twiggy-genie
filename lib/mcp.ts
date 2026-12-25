@@ -51,7 +51,7 @@ export function buildServer(user: User, extra: string[] = []) {
   tool("search_restaurants",
     "Search open restaurants and dishes in the user's city. Results already exclude dishes that break the user's diet or allergies. Prices are in rupees.",
     {
-      query: z.string().max(80).optional().describe("The dish or restaurant wanted, e.g. 'paneer biryani'. Typos and Hindi names are fine. Put diet, allergens, price, spice and time in their own fields."),
+      query: z.string().max(80).optional().describe("The dish or restaurant wanted, e.g. 'paneer biryani'. Write it in English letters. Typos and Hindi names are fine. Put diet, allergens, price, spice and time in their own fields."),
       cuisine: z.string().optional().describe(`Exactly one of: ${shop.CUISINES.join(", ")}. Leave out unless the user named one.`),
       veg_only: z.boolean().optional(), max_price: z.number().min(1).optional(), min_rating: z.number().optional(),
       max_eta_minutes: z.number().min(1).optional(),
