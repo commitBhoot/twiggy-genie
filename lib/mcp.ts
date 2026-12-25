@@ -4,6 +4,7 @@ import { ALLERGENS, type User } from "./auth.ts";
 import * as shop from "./commerce.ts";
 import { audited } from "./audit.ts";
 import { AppError } from "./errors.ts";
+import { cityTrends, CRAVINGS, recommend, tasteProfile } from "./taste.ts";
 
 const dish = z.object({
   dish_id: z.string(), name: z.string(), price: z.number(), veg_type: z.string(), jain_friendly: z.boolean(),
@@ -14,18 +15,19 @@ const dish = z.object({
 const restaurant = z.object({
   restaurant_id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), is_open: z.boolean(),
 });
+const friend = { for: z.string().optional().describe("The friend this is for, in a group order"), eater: z.number().optional() };
 const cart = {
   restaurant: restaurant.nullable(),
   items: z.array(z.object({
     dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number(), line_total: z.number(),
-    spice_level: z.number(), veg_type: z.string(), allergens: z.array(z.string()),
+    spice_level: z.number(), veg_type: z.string(), allergens: z.array(z.string()), ...friend,
   })),
   subtotal: z.number(), delivery_fee: z.number(), packaging_fee: z.number(), taxes: z.number(),
   total: z.number(), eta_minutes: z.number().nullable(), over_budget: z.boolean(), above_2000: z.boolean(),
 };
 const order = {
   order_id: z.string(), status: z.string(), restaurant: z.string(),
-  items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number() })),
+  items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number(), ...friend })),
   total: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(),
 };
 
@@ -109,6 +111,31 @@ export function buildServer(user: User, extra: string[] = []) {
       ingredients: z.null().describe("Ingredient lists are not provided by restaurants. Say so if asked."), alternatives: z.array(dish),
     },
     (args) => shop.dishDetails(user, args.dish_id, extra));
+
+  const pick = dish.extend({ kind: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), cuisine: z.string() });
+  tool("get_recommendations",
+    "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask what to eat, for something different, or name a craving. `reasons` say why each was picked.",
+    { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional() },
+    {
+      title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),
+      evidence: z.string().describe("How many past orders the picks rest on: none, a little, some, a lot"), note: z.string(),
+      picks: z.array(pick), specials: z.array(pick).describe("Best rated dish of each cuisine nearby"),
+    },
+    (args) => recommend(user, args, extra));
+
+  tool("get_taste_profile", "What this user usually orders, and what is popular in their city now. Use it for 'my usual', 'what do I usually eat' and 'what is trending'. If a note says there is not enough data, say so.",
+    {},
+    {
+      orders: z.number(), evidence: z.string(), cuisines: z.array(z.object({ name: z.string(), share: z.number() })), favourites: z.array(z.string()),
+      average_spice: z.number().nullable(), average_order: z.number().nullable(), usual_now: z.string().nullable(), tried: z.array(z.string()),
+      trends: z.object({ city: z.string(), slot: z.string(), dishes: z.array(z.object({ name: z.string(), people: z.number() })), note: z.string() }),
+    },
+    async () => ({ ...(await tasteProfile(user)), trends: await cityTrends(user.city) }));
+
+  tool("repeat_order", "Put a past order back in the cart. Re-checks price, availability, diet and allergies, and lists what changed. Does not place it: preview_order comes next.",
+    { order_id: z.string(), replace_cart: z.boolean().optional().describe("Empty the current cart first. Ask the user before using it.") },
+    { ...cart, changes: z.array(z.object({ name: z.string(), change: z.string(), instead: z.array(dish) })) },
+    (args) => shop.repeatOrder(user, args.order_id, args.replace_cart, extra));
 
   tool("update_cart_item", "Set the quantity of a dish already in the cart.",
     { dish_id: z.string(), quantity: z.number().int().min(1).max(50) }, cart,

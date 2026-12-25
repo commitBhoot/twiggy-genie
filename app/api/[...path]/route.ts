@@ -4,6 +4,8 @@ import { endOrderInChat, loadChat, resetChat, runAgent } from "../../../lib/agen
 import { audited, metrics } from "../../../lib/audit.ts";
 import * as auth from "../../../lib/auth.ts";
 import * as shop from "../../../lib/commerce.ts";
+import * as group from "../../../lib/group.ts";
+import * as taste from "../../../lib/taste.ts";
 import { AppError } from "../../../lib/errors.ts";
 import { rateLimit } from "../../../lib/limit.ts";
 
@@ -89,7 +91,25 @@ async function route(request: Request, path: string[]): Promise<Response> {
     }).parse(Object.fromEntries(p));
     return Response.json(await shop.search(user, filters, await extra()));
   }
-  if (is("GET", "suggestions")) return Response.json(await shop.suggestions(user, await extra()));
+  if (is("GET", "recommendations")) {
+    const { craving } = z.object({ craving: z.enum(taste.CRAVINGS).optional() }).parse(Object.fromEntries(url.searchParams));
+    return Response.json(await taste.recommend(user, { craving }, await extra()));
+  }
+  if (is("GET", "taste")) return Response.json({ ...(await taste.tasteProfile(user)), trends: await taste.cityTrends(user.city) });
+  if (is("DELETE", "taste")) {
+    await taste.forgetTaste(user);
+    return Response.json({ ok: true });
+  }
+
+  if (is("GET", "group")) return Response.json(await group.hostedGroup(user));
+  if (is("POST", "group")) return Response.json(await group.openGroup(user));
+  if (is("DELETE", "group")) return Response.json(await group.closeGroup(user));
+  if (is("GET", "groups/*")) return Response.json(await group.groupView(user, b, await extra()));
+  if (is("POST", "groups/*/join")) return Response.json(await group.joinGroup(user, b));
+  if (is("POST", "groups/*/dishes")) {
+    const change = z.object({ dish_id: z.string(), quantity: z.number().int().min(0).max(50) }).parse(await body());
+    return Response.json(await logged("group_add", async () => group.addToGroup(user, b, change, await extra())));
+  }
   if (is("GET", "dishes/*")) return Response.json(await shop.dishDetails(user, b, await extra()));
   if (is("GET", "metrics")) return Response.json(await metrics());
   if (is("GET", "restaurants/*/menu")) return Response.json(await shop.menu(user, b, await extra()));
@@ -133,6 +153,10 @@ async function route(request: Request, path: string[]): Promise<Response> {
     }, request);
   }
   if (is("GET", "orders/*")) return Response.json(await shop.trackOrder(user, b));
+  if (is("POST", "orders/*/repeat")) {
+    const { replace_cart } = z.object({ replace_cart: z.boolean().optional() }).parse(await body());
+    return Response.json(await logged("repeat_order", async () => shop.repeatOrder(user, b, replace_cart, await extra())));
+  }
   if (is("POST", "orders/*/cancel")) return Response.json(await shop.cancelOrder(user, b));
 
   if (is("GET", "chat")) {

@@ -147,30 +147,17 @@ export async function dishDetails(user: User, dishId: string, extra: string[] = 
   };
 }
 
-const MEALS = [
-  { until: 11, name: "Breakfast", cuisines: ["South Indian", "Healthy"] },
-  { until: 16, name: "Lunch", cuisines: ["North Indian", "Biryani", "Healthy"] },
-  { until: 19, name: "Snacks", cuisines: ["Street Food", "Desserts"] },
-  { until: 24, name: "Dinner", cuisines: ["Biryani", "North Indian", "Chinese"] },
-];
-
-export async function suggestions(user: User, extra: string[] = []) {
-  const hour = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }));
-  const meal = MEALS.find((m) => hour < m.until) ?? MEALS[0];
-  const found = await Promise.all(meal.cuisines.map((cuisine) => search(user, { cuisine, limit: 3, dishes_each: 1 }, extra)));
-  const dishes = found.flatMap((x) => x.results)
-    .map((r) => ({ ...r.dishes[0], restaurant_id: r.restaurant_id, restaurant_name: r.name })).slice(0, 6);
-  return { title: `${meal.name} in ${user.city}`, dishes };
-}
-
-type Line = Dish & { quantity: number };
+type Line = Dish & { quantity: number; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[] };
 
 async function cartLines(userId: number) {
-  return q<Line>("select d.*, c.quantity from cart_items c join dishes d on d.id = c.dish_id where c.user_id=$1 order by d.id", [userId]);
+  return q<Line>(`select d.*, c.quantity, c.eater_id, e.name as eater_name, e.diet as eater_diet, e.allergens as eater_allergens,
+      coalesce((select state->'avoid' from chats where user_id = e.id), '[]'::jsonb) as eater_avoid
+    from cart_lines c join dishes d on d.id = c.dish_id join users e on e.id = c.eater_id
+    where c.owner_id=$1 order by c.eater_id <> c.owner_id, c.eater_id, d.id`, [userId]);
 }
 
 /** The dataset has no fees, so these are 0 unless the deployment sets them. The total always includes them. */
-const charges = (subtotal: number) => ({
+export const charges = (subtotal: number) => ({
   delivery_fee: Number(process.env.DELIVERY_FEE || 0),
   packaging_fee: Number(process.env.PACKAGING_FEE || 0),
   taxes: Math.round((subtotal * Number(process.env.TAX_PERCENT || 0)) / 100),
@@ -187,6 +174,7 @@ export async function viewCart(user: User) {
     items: lines.map((l) => ({
       dish_id: l.id, name: l.name, quantity: l.quantity, price: l.price, line_total: l.price * l.quantity,
       spice_level: l.spice_level, veg_type: l.veg_type, allergens: l.allergens ?? [],
+      ...(l.eater_id !== user.id && { for: l.eater_name, eater: l.eater_id }),
     })),
     subtotal, ...fees, total,
     eta_minutes: r ? Math.max(...lines.map((l) => l.prep_minutes)) + travelMinutes(user, r) : null,
@@ -197,36 +185,39 @@ export async function viewCart(user: User) {
 
 export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean };
 
-export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = []) {
+/** Puts a dish for `user` on `owner`'s cart. They differ only in a group order; the dish must suit the one eating it. */
+export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = [], owner = user) {
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 50) throw new AppError("Quantity must be a whole number from 0 to 50");
   const [dish] = await q<Dish>("select * from dishes where id=$1", [dish_id]);
   if (!dish) throw new AppError(`No dish ${dish_id}`, 404, "NOT_FOUND");
-  const current = await cartLines(user.id);
-  const have = current.find((l) => l.id === dish_id)?.quantity ?? 0;
+  const current = await cartLines(owner.id);
+  const have = current.find((l) => l.id === dish_id && l.eater_id === user.id)?.quantity ?? 0;
   const next = mode === "set" ? quantity : have + quantity;
   if (next === 0) {
-    await q("delete from cart_items where user_id=$1 and dish_id=$2", [user.id, dish_id]);
-    return viewCart(user);
+    await q("delete from cart_lines where owner_id=$1 and eater_id=$2 and dish_id=$3", [owner.id, user.id, dish_id]);
+    return viewCart(owner);
   }
-  if (quantity === 0) return viewCart(user);
+  if (quantity === 0) return viewCart(owner);
   if (next > 50) throw new AppError("At most 50 of one dish");
   const reason = blockReason(dish, user, extra);
   if (reason) throw new AppError(`Not added: ${dish.name} ${reason}`, 409, "UNSAFE_DISH");
   const [r] = await q<Restaurant>(`select ${R} from restaurants where id=$1`, [dish.restaurant_id]);
   if (!r.is_open) throw new AppError(`${r.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
   if (r.city !== user.city) throw new AppError(`${r.name} is in ${r.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
+  if (owner !== user && !current.length) throw new AppError("The host has not picked a restaurant yet", 409, "EMPTY_CART");
   if (current.some((l) => l.restaurant_id !== dish.restaurant_id)) {
+    if (owner !== user) throw new AppError("This group is ordering from another restaurant", 409, "OTHER_RESTAURANT");
     if (!replace_cart) throw new AppError("Your cart has items from another restaurant. Ask the user, then retry with replace_cart=true", 409, "OTHER_RESTAURANT");
     await clearCart(user);
   }
   // "add" increments in the database, so two adds at once both count
-  await q(`insert into cart_items values($1,$2,$3) on conflict (user_id, dish_id) do update set quantity =
-    ${mode === "add" ? "least(50, cart_items.quantity + excluded.quantity)" : "excluded.quantity"}`, [user.id, dish_id, quantity]);
-  return viewCart(user);
+  await q(`insert into cart_lines values($1,$2,$3,$4) on conflict (owner_id, eater_id, dish_id) do update set quantity =
+    ${mode === "add" ? "least(50, cart_lines.quantity + excluded.quantity)" : "excluded.quantity"}`, [owner.id, user.id, dish_id, quantity]);
+  return viewCart(owner);
 }
 
 export async function clearCart(user: User) {
-  await q("delete from cart_items where user_id=$1", [user.id]);
+  await q("delete from cart_lines where owner_id=$1", [user.id]);
   return viewCart(user);
 }
 
@@ -235,8 +226,9 @@ async function checkedCart(user: User, extra: string[]) {
   const lines = await cartLines(user.id);
   if (!lines.length) throw new AppError("Your cart is empty", 409, "EMPTY_CART");
   for (const line of lines) {
-    const reason = blockReason(line, user, extra);
-    if (reason) throw new AppError(`Cannot order: ${line.name} ${reason}. Remove it first`, 409, "UNSAFE_DISH");
+    const own = line.eater_id === user.id;
+    const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: line.eater_diet, allergens: line.eater_allergens }, line.eater_avoid);
+    if (reason) throw new AppError(`Cannot order: ${line.name}${own ? "" : ` for ${line.eater_name}`} ${reason}. Remove it first`, 409, "UNSAFE_DISH");
   }
   const cart = await viewCart(user);
   if (!cart.restaurant!.is_open) throw new AppError(`${cart.restaurant!.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
@@ -244,16 +236,16 @@ async function checkedCart(user: User, extra: string[]) {
   if (at.city !== user.city) throw new AppError(`${cart.restaurant!.name} is in ${at.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
   if (lines.some((l) => l.restaurant_id !== lines[0].restaurant_id)) throw new AppError("One restaurant per order");
   const hash = createHash("sha256")
-    .update(JSON.stringify([user.address, cart.items.map((i) => [i.dish_id, i.quantity, i.price]), cart.total, cart.eta_minutes]))
+    .update(JSON.stringify([user.address, cart.items.map((i) => [i.dish_id, i.quantity, i.price, i.eater]), cart.total, cart.eta_minutes]))
     .digest("hex");
-  return { cart, hash };
+  return { cart, hash, lines };
 }
 
 export type Limits = { max_total?: number; max_eta_minutes?: number };
 
 /** Prices the cart and opens an approval: AWAITING_APPROVAL until it is placed, replaced, changed or expires. */
 export async function previewOrder(user: User, limits: Limits = {}, extra: string[] = []) {
-  const { cart, hash } = await checkedCart(user, extra);
+  const { cart, hash, lines } = await checkedCart(user, extra);
   if (limits.max_total && cart.total > limits.max_total) {
     throw new AppError(`Total ₹${cart.total} is above the ₹${limits.max_total} limit. Change the cart, or ask the user for a new limit`, 409, "OVER_BUDGET");
   }
@@ -267,10 +259,18 @@ export async function previewOrder(user: User, limits: Limits = {}, extra: strin
     do update set id = excluded.id, session = excluded.session, cart_hash = excluded.cart_hash, total = excluded.total,
       expires_at = excluded.expires_at, approvals = 0`,
     [id, user.id, user.session, hash, cart.total, CONFIRM_MINUTES]);
-  const checks = [...new Set([...user.allergens, ...extra])].map((a) => `No ${a.replace("_", " ")} declared`);
-  if (user.diet !== "nonveg") checks.push({ veg: "Vegetarian", jain: "Jain friendly", eggetarian: "No meat or fish" }[user.diet]);
+  const others = lines.filter((l) => l.eater_id !== user.id);
+  const yours = others.length ? " in your dishes" : "";
+  const checks = [...new Set([...user.allergens, ...extra])].map((a) => `No ${a.replace("_", " ")} declared${yours}`);
+  if (others.length) checks.push("Each friend's dishes match their own diet and allergies");
+  else if (user.diet !== "nonveg") checks.push({ veg: "Vegetarian", jain: "Jain friendly", eggetarian: "No meat or fish" }[user.diet]);
   checks.push("Restaurant is open", "Prices checked");
-  const warnings = [];
+  const warnings: string[] = [];
+  // food that is right for one person can still be a danger to another at the same table
+  for (const l of lines) {
+    const risk = lines.some((o) => o.eater_id !== l.eater_id && l.allergens?.some((a) => [...o.eater_allergens, ...o.eater_avoid].includes(a)));
+    if (risk) warnings.push(`Someone in this group is allergic to something in ${l.name}. Keep it apart from their food.`);
+  }
   if (cart.over_budget) warnings.push(`Total ₹${cart.total} is over your usual budget of ₹${user.budget}.`);
   if (cart.above_2000) warnings.push(`Total ₹${cart.total} is above ₹${HIGH_VALUE}, so it needs two separate approvals.`);
   return {
@@ -298,14 +298,18 @@ export async function placeOrder(user: User, confirmationId: string, secondAppro
     throw new AppError(`Total ₹${cart.total} is above ₹${HIGH_VALUE}. Ask the user a second time, then retry with confirm_high_value=true`, 409, "SECOND_APPROVAL_REQUIRED");
   }
   const id = `ord_${randomUUID().slice(0, 8)}${Date.now().toString(36)}`;
-  const items = cart.items.map(({ dish_id, name, quantity, price }) => ({ dish_id, name, quantity, price }));
+  const items = cart.items.map(({ dish_id, name, quantity, price, ...i }) => ({ dish_id, name, quantity, price, ...(i.eater && { for: i.for, eater: i.eater }) }));
   // one statement, so it is all or nothing: the id is spent, the order exists and the cart is empty, exactly once
   const placed = await q(`with used as (
-      update confirmations set used_at = now() where ${LIVE} and cart_hash=$4 returning id
-    ), emptied as (delete from cart_items where user_id=$2 and exists (select 1 from used))
+      update confirmations set used_at = now() where ${LIVE} and cart_hash=$4
+        and (select sum(quantity) from cart_lines where owner_id=$2) = $11 -- a friend may have added a dish a moment ago
+      returning id
+    ), emptied as (delete from cart_lines where owner_id=$2 and exists (select 1 from used)),
+    closed as (update groups set order_id=$5 where host_id=$2 and order_id is null and exists (select 1 from used))
     insert into orders(id, user_id, restaurant_id, items, total, address, eta_minutes, confirmation_id)
     select $5::text, $2::int, $6::text, $7::jsonb, $8::int, $9::text, $10::int, id from used returning id`,
-    [confirmationId, user.id, user.session, hash, id, cart.restaurant!.restaurant_id, JSON.stringify(items), cart.total, user.address, cart.eta_minutes]);
+    [confirmationId, user.id, user.session, hash, id, cart.restaurant!.restaurant_id, JSON.stringify(items), cart.total, user.address, cart.eta_minutes,
+      cart.items.reduce((n, i) => n + i.quantity, 0)]);
   if (!placed.length) throw invalid();
   return trackOrder(user, id);
 }
@@ -331,7 +335,7 @@ const orderView = (o: any) => ({
   order_id: o.id as string,
   status: o.cancelled_at ? "CANCELLED" : statusAt((Date.now() - new Date(o.placed_at).getTime()) / 1000),
   restaurant: o.restaurant as string,
-  items: o.items as { dish_id: string; name: string; quantity: number; price: number }[],
+  items: o.items as { dish_id: string; name: string; quantity: number; price: number; for?: string; eater?: number }[],
   total: o.total as number,
   address: o.address as string,
   eta_minutes: o.eta_minutes as number,
@@ -357,4 +361,23 @@ export async function cancelOrder(user: User, orderId: string) {
   }
   await q("update orders set cancelled_at=now() where id=$1 and user_id=$2", [orderId, user.id]);
   return trackOrder(user, orderId);
+}
+
+/** Puts a past order back in the cart as it can be ordered today, and says what is different. Friends' dishes are left out. */
+export async function repeatOrder(user: User, orderId: string, replace_cart = false, extra: string[] = []) {
+  const items = (await trackOrder(user, orderId)).items.filter((i) => !i.for);
+  if ((await cartLines(user.id)).length) {
+    if (!replace_cart) throw new AppError("Your cart is not empty. Ask the user, then retry with replace_cart=true", 409, "OTHER_RESTAURANT");
+    await clearCart(user);
+  }
+  const changes: { name: string; change: string; instead: Awaited<ReturnType<typeof dishDetails>>["alternatives"] }[] = [];
+  for (const item of items) {
+    const { dish, blocked_reasons, alternatives } = await dishDetails(user, item.dish_id, extra);
+    if (blocked_reasons.length) changes.push({ name: item.name, change: `Left out: ${blocked_reasons.join(", ")}`, instead: alternatives });
+    else {
+      await addToCart(user, { dish_id: item.dish_id, quantity: item.quantity, mode: "set" }, extra);
+      if (dish.price !== item.price) changes.push({ name: item.name, change: `Price was ₹${item.price}, now ₹${dish.price}`, instead: [] });
+    }
+  }
+  return { ...(await viewCart(user)), changes };
 }

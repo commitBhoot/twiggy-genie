@@ -6,6 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 process.env.PGLITE_DIR = "memory://";
 process.env.DATABASE_URL = "";
 process.env.LLM_API_KEY = "test";
+process.env.WEATHER = "off";
 process.env.LLM_BASE_URL = "http://llm.invalid";
 for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_SECONDS"]) delete process.env[name];
 
@@ -149,7 +150,7 @@ test("an allergy stated in chat is caught however it is typed", () => {
   assert.deepEqual(cases.filter(([text, allergen]) => !statedAllergens(text).includes(allergen)).map(([text]) => text), []);
 });
 
-test("an allergy stated in chat also applies to suggestions", async () => {
+test("an allergy stated in chat also applies to recommendations", async () => {
   // the meal follows the clock, so the top restaurant of every cuisine sells only a peanut dish
   const cuisines = ["South Indian", "Healthy", "North Indian", "Biryani", "Street Food", "Desserts", "Chinese"];
   for (const [i, cuisine] of cuisines.entries()) {
@@ -157,7 +158,7 @@ test("an allergy stated in chat also applies to suggestions", async () => {
     await q(`insert into dishes values($1,$2,'Peanut special','veg',false,1,'["peanut"]',100,10,5)`, [`TS${i}-peanut`, `TS${i}`]);
   }
   const p = await person({ city: "Chennai" });
-  const peanuts = async () => (await p.http("GET", "suggestions")).body.dishes.filter((d: any) => d.allergens.includes("peanut")).length;
+  const peanuts = async () => Object.values((await p.http("GET", "recommendations")).body).flat().filter((d: any) => d?.allergens?.includes("peanut")).length;
   assert.ok(await peanuts());
   await q("insert into chats values($1,$2)", [p.id, JSON.stringify({ messages: [], turn: 1, pending: null, avoid: ["peanut"] })]);
   assert.equal(await peanuts(), 0);
@@ -288,7 +289,8 @@ test("restaurant descriptions never reach any tool output", async () => {
     ["search_restaurants", { query: "zzfixture" }], ["get_menu", { restaurant_id: K.id }], ["search_menu", { restaurant_id: K.id }],
     ["get_dish_details", { dish_id: K.plain }], ["get_user_profile", {}], ["add_to_cart", { dish_id: K.plain }],
     ["update_cart_item", { dish_id: K.plain, quantity: 2 }], ["view_cart", {}], ["preview_order", {}],
-    ["remove_from_cart", { dish_id: K.plain }], ["track_order", { order_id: placed.order_id }], ["cancel_order", { order_id: placed.order_id }],
+    ["remove_from_cart", { dish_id: K.plain }], ["get_recommendations", {}], ["get_taste_profile", {}], ["repeat_order", { order_id: placed.order_id }],
+    ["track_order", { order_id: placed.order_id }], ["cancel_order", { order_id: placed.order_id }],
   ];
   for (const [name, args] of steps) outputs[name] = await p.call(name, args as Record<string, unknown>);
 

@@ -26,7 +26,11 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 | `GET me` | `{name, email, city, address, diet, allergens, budget}` (401 when signed out) |
 | `PUT me` profile | `{ok}` |
 | `POST me/token` | `{token}` for MCP clients |
-| `GET suggestions` | `{title, dishes: (Dish & {restaurant_id, restaurant_name})[]}` by time of day |
+| `GET recommendations?craving` | `{title, slot, weather, evidence, note, picks, specials}`; each pick is a `Dish & {kind, restaurant_id, restaurant_name, cuisine}` |
+| `GET taste`, `DELETE taste` | what past orders say and what is popular in the city; delete forgets it |
+| `POST orders/:id/repeat` `{replace_cart?}` | `Cart & {changes: {name, change, instead: Dish[]}[]}` |
+| `GET group`, `POST group`, `DELETE group` | the host's open group order: read, open on the current cart, end |
+| `GET groups/:id`, `POST groups/:id/join`, `POST groups/:id/dishes` `{dish_id, quantity}` | a friend's view: people, shares, a menu safe for them |
 | `GET restaurants?query&cuisine&max_price&max_eta_minutes&min_spice&max_spice` | `{city, note, results: (Restaurant & {match_count, dishes: Dish[]})[]}` |
 | `GET dishes/:id` | `DishDetails` |
 | `GET cart`, `DELETE cart` | `Cart` |

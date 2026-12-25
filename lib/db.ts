@@ -13,8 +13,9 @@ const SCHEMA = [
   `create table if not exists dishes(id text primary key, restaurant_id text references restaurants, name text, veg_type text,
     jain_friendly boolean, spice_level int, allergens jsonb, price int, prep_minutes int, rating float8)`,
   `create index if not exists dishes_restaurant on dishes(restaurant_id)`,
-  `create table if not exists cart_items(user_id int references users on delete cascade, dish_id text references dishes,
-    quantity int not null check (quantity between 1 and 50), primary key(user_id, dish_id))`,
+  // the owner approves and pays; the eater is whose diet and allergies apply, a friend in a group order
+  `create table if not exists cart_lines(owner_id int references users on delete cascade, eater_id int references users on delete cascade,
+    dish_id text references dishes, quantity int not null check (quantity between 1 and 50), primary key(owner_id, eater_id, dish_id))`,
   `create table if not exists confirmations(id text primary key, user_id int references users on delete cascade,
     cart_hash text not null, total int not null, expires_at timestamptz not null, used_at timestamptz)`,
   // one live confirmation per user, so a single cart can never be ordered twice
@@ -27,6 +28,13 @@ const SCHEMA = [
   `alter table orders add column if not exists confirmation_id text unique`,
   `create table if not exists audit_log(id bigserial primary key, user_id int references users on delete cascade,
     action text not null, code text not null, ms int not null default 0, at timestamptz not null default now())`,
+  `alter table users add column if not exists taste_since timestamptz`,
+  `create index if not exists orders_placed on orders(placed_at)`,
+  `create table if not exists groups(id text primary key, host_id int not null references users on delete cascade, order_id text,
+    created_at timestamptz not null default now())`,
+  `create unique index if not exists groups_open on groups(host_id) where order_id is null`,
+  `create table if not exists group_members(group_id text references groups on delete cascade, user_id int references users on delete cascade,
+    primary key(group_id, user_id))`,
   `create table if not exists chats(user_id int primary key references users on delete cascade, state jsonb not null)`,
 ];
 
