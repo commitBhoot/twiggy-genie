@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+type Query = (sql: string, params?: unknown[]) => Promise<any[]>;
+
+const SCHEMA = [
+  `create table if not exists users(id serial primary key, email text unique not null, pass_hash text not null,
+    name text not null, city text not null, address text not null, lat float8 not null, lng float8 not null,
+    diet text not null check (diet in ('veg','jain','eggetarian','nonveg')), allergens jsonb not null default '[]', budget int)`,
+  `create table if not exists tokens(hash text primary key, user_id int not null references users on delete cascade, expires_at timestamptz not null)`,
+  `create table if not exists restaurants(id text primary key, name text, city text, cuisine text, description text,
+    lat float8, lng float8, rating float8, open_hours text, is_open boolean, price_band int)`,
+  `create table if not exists dishes(id text primary key, restaurant_id text references restaurants, name text, veg_type text,
+    jain_friendly boolean, spice_level int, allergens jsonb, price int, prep_minutes int, rating float8)`,
+  `create index if not exists dishes_restaurant on dishes(restaurant_id)`,
+  `create table if not exists cart_items(user_id int references users on delete cascade, dish_id text references dishes,
+    quantity int not null check (quantity between 1 and 50), primary key(user_id, dish_id))`,
+  `create table if not exists confirmations(id text primary key, user_id int references users on delete cascade,
+    cart_hash text not null, total int not null, expires_at timestamptz not null, used_at timestamptz)`,
+  // one live confirmation per user, so a single cart can never be ordered twice
+  `create unique index if not exists confirmations_live on confirmations(user_id) where used_at is null`,
+  `create table if not exists orders(id text primary key, user_id int references users on delete cascade, restaurant_id text,
+    items jsonb not null, total int not null, address text not null, eta_minutes int not null,
+    placed_at timestamptz not null default now(), cancelled_at timestamptz)`,
+  `alter table confirmations add column if not exists session text not null default ''`,
+  `alter table confirmations add column if not exists approvals int not null default 0`,
+  `alter table orders add column if not exists confirmation_id text unique`,
+  `create table if not exists audit_log(id bigserial primary key, user_id int references users on delete cascade,
+    action text not null, code text not null, ms int not null default 0, at timestamptz not null default now())`,
+  `create table if not exists chats(user_id int primary key references users on delete cascade, state jsonb not null)`,
+];
+
+async function connect(): Promise<Query> {
+  let q: Query;
+  if (process.env.DATABASE_URL) {
+    const { default: pg } = await import("pg");
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+    pool.on("error", (error) => console.error("idle database connection dropped", error));
+    q = async (sql, params) => (await pool.query(sql, params)).rows;
+  } else {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const db = new PGlite(process.env.PGLITE_DIR ?? ".pglite");
+    q = async (sql, params) => (await db.query(sql, params)).rows as any[];
+  }
+  // a multi-statement query is one transaction; the lock stops two cold starts racing on an empty database
+  if (process.env.DATABASE_URL) await q(["select pg_advisory_xact_lock(7001)", ...SCHEMA].join(";"));
+  else for (const statement of SCHEMA) await q(statement);
+  await seed(q);
+  return q;
+}
+
+async function seed(q: Query) {
+  const [{ n }] = await q("select count(*)::int as n from dishes");
+  if (n >= 3000) return;
+  for (const table of ["restaurants", "dishes"]) {
+    const json = readFileSync(join(process.cwd(), "data", `${table}.json`), "utf8");
+    await q(`insert into ${table} select * from jsonb_populate_recordset(null::${table}, $1::jsonb) on conflict do nothing`, [json]);
+  }
+}
+
+// one connection per process, even when the bundler loads this module more than once
+const g = globalThis as { twiggyDb?: Promise<Query> };
+
+export async function q<T = any>(sql: string, params?: unknown[]): Promise<T[]> {
+  g.twiggyDb ??= connect().catch((error) => {
+    g.twiggyDb = undefined;
+    throw error;
+  });
+  return (await g.twiggyDb)(sql, params);
+}

@@ -1,0 +1,47 @@
+// The shapes in docs/API.md.
+export type VegType = "veg" | "egg" | "nonveg";
+
+export type User = {
+  name: string; email: string; city: string; address: string; diet: string; allergens: string[]; budget: number | null;
+};
+
+export type Dish = {
+  dish_id: string; name: string; price: number; veg_type: VegType; jain_friendly: boolean;
+  spice_level: number; allergens: string[]; rating: number; eta_minutes: number; reasons: string[];
+};
+export type Restaurant = { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean };
+export type ListedDish = Dish & { restaurant_name?: string };
+export type SearchResults = { results: (Restaurant & { match_count: number; dishes: Dish[] })[] };
+export type Suggestions = { title: string; dishes: (Dish & { restaurant_id: string; restaurant_name: string })[] };
+export type DishDetails = {
+  dish: Dish; restaurant: Restaurant; allowed: boolean; blocked_reasons: string[]; ingredients: null; alternatives: Dish[];
+};
+
+export type CartItem = {
+  dish_id: string; name: string; quantity: number; price: number; line_total: number;
+  spice_level: number; veg_type: string; allergens: string[];
+};
+export type Cart = {
+  restaurant: Restaurant | null; items: CartItem[];
+  subtotal: number; delivery_fee: number; packaging_fee: number; taxes: number; total: number;
+  eta_minutes: number | null; over_budget: boolean; above_2000: boolean;
+};
+export type Preview = Cart & {
+  confirmation_id: string; expires_in_seconds: number; address: string;
+  approvals_needed: 1 | 2; checks: string[]; warnings: string[];
+};
+export type OrderStatus = "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
+export type Order = {
+  order_id: string; status: OrderStatus; restaurant: string;
+  items: { dish_id: string; name: string; quantity: number; price: number }[];
+  total: number; address: string; eta_minutes: number; placed_at: string;
+};
+
+/** A preview the user has been shown. `step` is the approval they are being asked for. */
+export type Approval = { preview: Preview; expiresAt: number; step: 1 | 2 };
+
+export type Step = { name: string; args: any; ok?: boolean; result?: string; data?: any };
+export type Turn = {
+  id: number; kind: "turn"; user: string; spoken: boolean; steps: Step[]; reply: string; error: string; done: boolean;
+};
+export type Entry = Turn | { id: number; kind: "note"; text: string };

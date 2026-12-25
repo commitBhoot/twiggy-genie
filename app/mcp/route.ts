@@ -1,0 +1,29 @@
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { userByToken } from "../../lib/auth.ts";
+import { rateLimit } from "../../lib/limit.ts";
+import { buildServer } from "../../lib/mcp.ts";
+
+export const dynamic = "force-dynamic";
+
+export async function POST(request: Request) {
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  let user;
+  try {
+    user = await userByToken(token);
+    rateLimit(`mcp:${user.id}`, 300);
+  } catch (error) {
+    const status = (error as { status?: number }).status ?? 500;
+    if (status === 500) console.error(error);
+    return Response.json(
+      { jsonrpc: "2.0", error: { code: -32001, message: status === 500 ? "Internal error" : (error as Error).message }, id: null },
+      { status, headers: status === 401 ? { "WWW-Authenticate": "Bearer" } : {} },
+    );
+  }
+  // stateless: a fresh server per request works on serverless and cannot leak state between users
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await buildServer(user).connect(transport);
+  return transport.handleRequest(request);
+}
+
+const notAllowed = () => new Response(null, { status: 405, headers: { Allow: "POST" } });
+export { notAllowed as GET, notAllowed as DELETE };
