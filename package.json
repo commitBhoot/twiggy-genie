@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test test/ app/components/logic.test.ts",
-    "eval": "node scripts/eval.ts"
+    "eval": "node --env-file-if-exists=.env.local scripts/eval.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

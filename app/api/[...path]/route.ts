@@ -47,9 +47,10 @@ async function route(request: Request, path: string[]): Promise<Response> {
   const url = new URL(request.url);
 
   if (is("POST", "auth/signup") || is("POST", "auth/login")) {
-    rateLimit(`auth:${address(request)}`, 10);
+    rateLimit(`auth:${address(request)}`, 100); // a whole campus can share one address
     const input = await body();
     const { email, password } = credentials.parse(input);
+    rateLimit(`auth:${address(request)}:${email.toLowerCase()}`, 10); // password guessing on one account
     const id = b === "signup" ? await auth.createUser(email, password, input.profile) : await auth.login(email, password);
     return Response.json({ ok: true }, { headers: { "Set-Cookie": session(await auth.createToken(id)) } });
   }

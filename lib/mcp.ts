@@ -51,14 +51,14 @@ export function buildServer(user: User, extra: string[] = []) {
   tool("search_restaurants",
     "Search open restaurants and dishes in the user's city. Results already exclude dishes that break the user's diet or allergies. Prices are in rupees.",
     {
-      query: z.string().max(80).optional().describe("Words that must all appear in the dish, restaurant or cuisine name, e.g. 'biryani'"),
-      cuisine: z.string().optional().describe("South Indian, Chinese, Street Food, Healthy, North Indian, Seafood, Biryani or Desserts"),
+      query: z.string().max(80).optional().describe("The dish or restaurant wanted, e.g. 'paneer biryani'. Typos and Hindi names are fine. Put diet, allergens, price, spice and time in their own fields."),
+      cuisine: z.string().optional().describe(`Exactly one of: ${shop.CUISINES.join(", ")}. Leave out unless the user named one.`),
       veg_only: z.boolean().optional(), max_price: z.number().min(1).optional(), min_rating: z.number().optional(),
       max_eta_minutes: z.number().min(1).optional(),
       min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
       exclude_allergens: z.array(z.enum(ALLERGENS)).optional(), limit: z.number().int().min(1).max(20).optional(),
     },
-    { city: z.string(), results: z.array(restaurant.extend({ match_count: z.number(), dishes: z.array(dish) })) },
+    { city: z.string(), results: z.array(restaurant.extend({ match_count: z.number(), dishes: z.array(dish) })), note: z.string() },
     (args) => shop.search(user, args, extra));
 
   tool("get_menu", "Menu of one restaurant, limited to dishes this user can safely eat.",
@@ -96,8 +96,11 @@ export function buildServer(user: User, extra: string[] = []) {
       restaurant_id: z.string(), query: z.string().max(80).optional(), max_price: z.number().min(1).optional(),
       min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
     },
-    { dishes: z.array(dish) },
-    async (args) => ({ dishes: (await shop.search(user, { ...args, dishes_each: 25 }, extra)).results[0]?.dishes ?? [] }));
+    { dishes: z.array(dish), note: z.string() },
+    async (args) => {
+      const { results, note } = await shop.search(user, { ...args, dishes_each: 25 }, extra);
+      return { dishes: results[0]?.dishes ?? [], note };
+    });
 
   tool("get_dish_details", "One dish in full: whether this user can have it, why not, and the closest dishes they can have. Use it for 'why not this?' and for substitutions.",
     { dish_id: z.string() },

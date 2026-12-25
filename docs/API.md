@@ -27,7 +27,7 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 | `PUT me` profile | `{ok}` |
 | `POST me/token` | `{token}` for MCP clients |
 | `GET suggestions` | `{title, dishes: (Dish & {restaurant_id, restaurant_name})[]}` by time of day |
-| `GET restaurants?query&cuisine&max_price&max_eta_minutes&min_spice&max_spice` | `{city, results: (Restaurant & {match_count, dishes: Dish[]})[]}` |
+| `GET restaurants?query&cuisine&max_price&max_eta_minutes&min_spice&max_spice` | `{city, note, results: (Restaurant & {match_count, dishes: Dish[]})[]}` |
 | `GET dishes/:id` | `DishDetails` |
 | `GET cart`, `DELETE cart` | `Cart` |
 | `POST cart` `{dish_id, quantity, mode: "add" or "set", replace_cart?}` | `Cart`. Code `OTHER_RESTAURANT` (409) means ask, then resend with `replace_cart: true` |

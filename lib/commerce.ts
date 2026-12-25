@@ -3,6 +3,7 @@ import type { User } from "./auth.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { blockReason, HIGH_VALUE, type Dish } from "./guard.ts";
+import { rank } from "./rank.ts";
 
 const CONFIRM_MINUTES = 5;
 
@@ -51,38 +52,59 @@ export type SearchFilters = {
   restaurant_id?: string; dishes_each?: number;
 };
 
+export const CUISINES = ["South Indian", "North Indian", "Chinese", "Street Food", "Healthy", "Seafood", "Biryani", "Desserts"];
+
 /** Open restaurants in the user's city that have at least one dish the user can safely eat and that passes the filters. */
 export async function search(user: User, f: SearchFilters, extra: string[] = []) {
+  // an unknown cuisine must not look like "no such food": the model once told a user nothing existed because it asked for "Indian"
+  if (f.cuisine && !CUISINES.some((c) => c.toLowerCase() === f.cuisine!.toLowerCase())) {
+    throw new AppError(`No cuisine called "${f.cuisine}". Use one of ${CUISINES.join(", ")}, or leave cuisine out`, 400, "UNKNOWN_CUISINE");
+  }
   const avoid = [...extra, ...(f.exclude_allergens ?? [])];
   // shortcut: filters ~500 dishes per city in memory; push into SQL if the catalogue grows
-  const restaurants = await q<Restaurant>(`select ${R} from restaurants where city=$1 and is_open order by rating desc, id`, [user.city]);
+  const restaurants = await q<Restaurant>(`select ${R} from restaurants where city=$1 and is_open`, [user.city]);
   const dishes = await q<Dish>(
-    "select d.* from dishes d join restaurants r on r.id = d.restaurant_id where r.city=$1 and r.is_open order by d.rating desc, d.id",
+    "select d.* from dishes d join restaurants r on r.id = d.restaurant_id where r.city=$1 and r.is_open order by d.id",
     [user.city],
   );
-  const words = (f.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
-  const results = [];
-  for (const r of restaurants) {
-    if (f.restaurant_id && r.id !== f.restaurant_id) continue;
-    if (f.cuisine && r.cuisine.toLowerCase() !== f.cuisine.toLowerCase()) continue;
-    if (f.min_rating && r.rating < f.min_rating) continue;
-    const travel = travelMinutes(user, r);
-    const matches = dishes.filter((d) => {
-      if (d.restaurant_id !== r.id || blockReason(d, user, avoid)) return false;
-      const text = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
-      return words.every((w) => text.includes(w))
-        && (!f.veg_only || d.veg_type === "veg")
-        && (f.max_price === undefined || d.price <= f.max_price)
-        && (f.max_eta_minutes === undefined || d.prep_minutes + travel <= f.max_eta_minutes)
-        && (f.min_spice === undefined || d.spice_level >= f.min_spice)
-        && (f.max_spice === undefined || d.spice_level <= f.max_spice);
-    });
-    if (matches.length) {
-      results.push({ ...restaurantView(r), match_count: matches.length, dishes: matches.slice(0, f.dishes_each ?? 5).map((d) => dishView(d, travel, user, avoid, f)) });
-    }
-    if (results.length === (f.limit ?? 6)) break;
-  }
-  return { city: user.city, results };
+  let query = f.query ?? "";
+  // names look like "Spice House 64"; the number is the only thing telling branches apart, so it must match exactly
+  const branch = /\b[a-z]+ [a-z]+ \d+\b/i.exec(query)?.[0].toLowerCase();
+  const isBranch = branch && (await q<{ name: string }>("select name from restaurants")).some((r) => r.name.replace(/ \d+$/, "").toLowerCase() === branch.replace(/ \d+$/, ""));
+  if (isBranch) query = query.toLowerCase().replace(branch, " ");
+
+  const places = new Map(restaurants
+    .filter((r) => (!f.restaurant_id || r.id === f.restaurant_id) && (!isBranch || r.name.toLowerCase() === branch)
+      && (!f.cuisine || r.cuisine.toLowerCase() === f.cuisine.toLowerCase()) && (!f.min_rating || r.rating >= f.min_rating))
+    .map((r) => [r.id, { r, travel: travelMinutes(user, r) }]));
+  if (isBranch && !places.size) return { city: user.city, results: [], note: `No open restaurant called "${branch}" in ${user.city}. Tell the user, and offer another one.` };
+
+  const allowed = dishes.flatMap((d) => {
+    const place = places.get(d.restaurant_id);
+    if (!place || blockReason(d, user, avoid)) return [];
+    const eta = d.prep_minutes + place.travel;
+    const ok = (!f.veg_only || d.veg_type === "veg")
+      && (f.max_price === undefined || d.price <= f.max_price)
+      && (f.max_eta_minutes === undefined || eta <= f.max_eta_minutes)
+      && (f.min_spice === undefined || d.spice_level >= f.min_spice)
+      && (f.max_spice === undefined || d.spice_level <= f.max_spice);
+    return ok ? [{ d, name: d.name, price: d.price, rating: d.rating, eta, restaurant: place.r.name, cuisine: place.r.cuisine, restaurantRating: place.r.rating }] : [];
+  });
+  const ranked = rank(allowed, query);
+  const exact = ranked.filter((x) => x.exact);
+  const shown = exact.length ? exact : ranked.filter((x) => x.relevance > 0);
+
+  // a Map keeps insertion order, so restaurants come out in the order of their best dish
+  const groups = new Map<string, Dish[]>();
+  for (const { item } of shown) groups.set(item.d.restaurant_id, [...(groups.get(item.d.restaurant_id) ?? []), item.d]);
+  const results = [...groups].slice(0, f.limit ?? 6).map(([id, found]) => {
+    const { r, travel } = places.get(id)!;
+    return { ...restaurantView(r), match_count: found.length, dishes: found.slice(0, f.dishes_each ?? 5).map((d) => dishView(d, travel, user, avoid, f)) };
+  });
+  const note = !results.length
+    ? "Nothing matched every filter. Try once more with fewer words or filters. If that is empty too, tell the user it is not available and offer something else."
+    : exact.length ? "" : `Nothing matches "${f.query}" fully. These are the closest dishes. If they are not what the user asked for, say it is not available and ask before adding one.`;
+  return { city: user.city, results, note };
 }
 
 export async function menu(user: User, restaurantId: string, extra: string[] = []) {
