@@ -18,7 +18,7 @@ Three things apply to most of the list:
 - **"Production-grade" in a README proved nothing.** Two repos say it and one says "production-ready". We found gaps in the order or payment path of all three.
 
 Twiggy, for comparison: one Next.js app, one Postgres, no broker and no cache server. Placing an order is one SQL statement.
-The owner's load test queued 20,000 people at one Postgres and four server processes on one laptop. It reached 120 orders a second with no wrong or duplicate orders, and app CPU was the limit. That run is not written up in this repo yet: the README table stops at 500 people.
+The load test queued 20,000 people at one Postgres and four server processes on one laptop. It reached 201 orders a second with no wrong or duplicate orders, and app processor time was the limit. The numbers are in [capacity.md](capacity.md).
 
 ## 1. K2IOT/ftgo
 
@@ -208,4 +208,4 @@ The main lesson: all six repos use an outbox, and in four of them it has a gap o
 
 If real payments come first, take these rules from the mistakes above: never answer OK to a webhook that was not saved, make a repeated webhook harmless, and decide what happens when money arrives after the order was cancelled.
 
-Still to measure: the load test on Vercel and Neon. Each process opens at most 5 database connections (`lib/db.ts`), so many server copies could reach the connection limit before CPU. That is an assumption until tested.
+Still to measure: the load test on Vercel and Neon. Each process opens at most 5 database connections (`lib/db.ts`), and Neon's pooled address accepts 10,000, so connections should not run out before processor time. See [capacity.md](capacity.md). That is an assumption until tested.

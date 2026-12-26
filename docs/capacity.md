@@ -12,7 +12,7 @@ How many people Twiggy can serve, what would break first, and what it would cost
 
 - 20,000 people, one tap every 10 seconds each: 20,000 ÷ 10 = **2,000 taps a second**.
 - 20,000 requests a second needs all of them to tap in the same second.
-- The laptop test was a queue: 20,000 people × 7 requests = 140,000 requests, finished in about 167 seconds, so about 840 a second.
+- The laptop test was a queue: 20,000 people × 7 requests = 140,000 requests, finished in about 100 seconds, so about 1,400 a second.
 
 ## 2. Workload models (all estimates)
 
@@ -72,17 +72,17 @@ All three rows use the lunch rush mix.
 | Server copies on Vercel | 1 | about 3 | about 43 |
 | DB connections | 5 | 15 | 215 |
 | Neon size (CU, about 4 GB of memory each) | 0.25 | 1 to 2 | 8 or more, a guess |
-| Likely to break first | Servers and database in different regions | The "popular in your city" query | App processor time, then database load from open tabs |
+| Likely to break first | Servers and database in different regions | Database load from open tabs | App processor time, then database load from open tabs |
 
-The laptop reached 120 orders a second, above the 40 needed at peak. But it handled about 840 requests a second, and peak needs about 2,600. **So 20,000 people at once is not proven.**
+The laptop reached 201 orders a second, above the 40 needed at peak. But it handled about 1,400 requests a second, and peak needs about 2,600. **So 20,000 people at once is not proven.**
 
 Weak points, most urgent first:
 
-1. **Region.** Vercel runs code in [Washington unless told otherwise](https://vercel.com/docs/regions). [Neon has no region in India](https://neon.com/docs/introduction/regions); Singapore is the nearest. Put both in Singapore (`sin1` and `aws-ap-southeast-1`). If they are an ocean apart, each query waits about 0.2 s (estimate). Adding to the cart, 9 queries, would take about 2 s, and one copy could serve only about 5 requests a second.
-2. **City trends.** Each app open reads up to 5,000 recent orders for the city, about 0.85 MB (`cityTrends` in `lib/taste.ts`). Keeping the answer in memory for a few minutes would fix it. No Redis needed.
+1. **Region.** Vercel runs code in [Washington unless told otherwise](https://vercel.com/docs/regions). [Neon has no region in India](https://neon.com/docs/introduction/regions); Singapore is the nearest. `vercel.json` puts Vercel in Singapore (`sin1`); choose `aws-ap-southeast-1` in Neon. If they are an ocean apart, each query waits about 0.2 s (estimate). Adding to the cart, 9 queries, would take about 2 s, and one copy could serve only about 5 requests a second.
+2. **City trends (fixed).** Each app open used to read up to 5,000 recent orders for the city, about 0.85 MB. Each server copy now remembers the answer for 5 minutes (`popularNow` in `lib/taste.ts`).
 3. **OpenAI limits.** At about 10,900 tokens a chat request, the [lowest paid tier](https://developers.openai.com/api/docs/models/gpt-6-luna) (2 million tokens a minute) allows about 180 a minute. The lunch mix reaches that at about 5,000 people. AI heavy use by 1,000 people needs the top tier. We do not know which tier the account has.
 4. **Many copies starting together.** Each new copy re-runs the table setup in `lib/db.ts`, one at a time, and briefly locks the orders table. From reading the code; the effect is not tested.
-5. **Ten-second limit.** A request that waits more than 10 seconds for a database connection now gets an error (`lib/db.ts`). In a very long line, people would see errors, not only slow answers. Not tested here.
+5. **Ten-second limit.** A request that waits more than 10 seconds for a database connection now gets an error (`lib/db.ts`). In a very long line, people would see errors, not only slow answers. It did not happen with 20,000 people and 1,000 open requests.
 
 ### Do connection limits matter with 5 per copy?
 
@@ -126,7 +126,7 @@ One chat request costs about **$0.0011**: the 40-request eval used 435,760 token
 - This assumes the busiest hour is one fifth of a day's visits, every day of the month. A visit makes about 21 app requests and 40 file requests, and sends 0.4 MB to the phone.
 - If only one day a month is a peak day and the rest are medium, the total is about $2,800.
 - At medium and peak, most of the Vercel bill is delivery. Medium makes about 200 million requests, above the biggest flat-rate tier (150 million), so we used pay-per-use prices: about $700. With 25 file requests a visit instead of 40 it would fit the $300 tier.
-- City trends cause about $250 of the medium Neon bill and about $5,000 at peak.
+- These figures were worked out before the city trends fix. The old query was about $250 of the medium Neon bill and $5,000 at peak, so expect less.
 - An open tab checks for orders about every 10 seconds, so neither the server nor the database can sleep. The low figures assume both are awake all month.
 - The low level does not fit Neon's free plan: it needs about 180 CU-hours and 60 GB sent out, and the plan has 100 and 5.
 - The Neon size at each level is a guess until it is tested. Volume discounts are not included.
@@ -142,26 +142,46 @@ The reasons are in [reference projects](reference-projects.md#what-twiggy-takes-
 | Queue | Placing an order calls no outside system. Status comes from the clock | Outside calls add more than about 0.5 s to the slowest 5% of orders, or must be retried later. Start with a Postgres table |
 | Kafka or RabbitMQ | There are no messages to send | A Postgres queue is in use, and its backlog keeps growing at busy times |
 | Microservices | One app is simpler, and more copies of it is the cheaper fix | One part needs very different scaling, or separate teams block each other |
-| Read replica | On the laptop, app processor time was the limit, not the database | Neon's processor stays above about 70% at busy times, mostly from reads, after the trends and open-tab queries are fixed |
+| Read replica | On the laptop, app processor time was the limit, not the database | Neon's processor stays above about 70% at busy times, mostly from reads, after the open-tab query is fixed |
 
 The 0.5 s and 70% are our starting points, not measurements.
 
 ## 6. Measured results
 
-<!-- RESULTS -->
+All on one laptop (i5-11260H, 12 threads, 16 GB) on 26 December 2026: four server processes, one Postgres and the test program itself. Each person makes 7 requests over MCP: sign up, search, add, preview, place, place again, list orders.
 
-### Earlier laptop run (measured)
+**Everyone at the same moment** (a queue, the worst case):
 
-Four server processes and one Postgres on one laptop. Everyone arrived at once. All orders were correct, with no duplicates. Each person made 7 requests, including pressing "place" twice.
+| People | Correct | Errors | Full order, median | p95 | p99 | Orders/s | Requests/s | One request, median | p95 | p99 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 500 | 500 | 0 | 3.7 s | 3.8 s | 3.8 s | 131 | 918 | 693 ms | 956 ms | 1,030 ms |
+| 3,000 | 3,000 | 0 | 18.3 s | 18.8 s | 18.9 s | 159 | 1,112 | 710 ms | 1,618 ms | 1,788 ms |
+| 10,000 | 10,000 | 0 | 56.7 s | 58.6 s | 58.6 s | 170 | 1,193 | 844 ms | 1,744 ms | 1,904 ms |
+| 20,000 | 20,000 | 0 | 96.0 s | 99.2 s | 99.4 s | 201 | 1,407 | 619 ms | 2,011 ms | 2,297 ms |
 
-| People at once | Median full order | Orders/s |
-|---|---|---|
-| 500 | 5.0 s | 99 |
-| 2,000 | 16.9 s | 115 |
-| 10,000 | 79.7 s | 123 |
-| 20,000 | 162.6 s (95% within 166.3 s) | 120 |
+At most 1,000 requests are open at a time, and the rest wait their turn. "One request" does not count that wait; "full order" does.
 
-- **These are times spent waiting in line at one laptop, not what one person normally sees.** Orders a second stays near 120, so a longer line only means a longer wait.
-- The README shows 16.6 s for 500 people. That was an earlier run with two servers, not four.
-- These runs cover ordering over MCP, not the web app, open tabs or chat.
-- **Not tested**: Vercel and Neon, separately or together. Before relying on section 3, run `scripts/check.ts` against the hosted app, with pauses (`CHECK_THINK=10`), and watch Neon's processor and connection graphs.
+**Pausing 10 seconds on average before each step** (closer to real people; a full order includes about 50 seconds of pauses):
+
+| People | Correct | Errors | Orders/s | Requests/s | One request, median | p95 | p99 |
+|---|---|---|---|---|---|---|---|
+| 2,000 | 2,000 | 0 | 23 | 159 | 6 ms | 13 ms | 17 ms |
+| 5,000 | 5,000 | 0 | 55 | 382 | 6 ms | 16 ms | 26 ms |
+| 10,000 | 10,000 | 0 | 104 | 731 | 23 ms | 1,517 ms | 1,980 ms |
+
+| Target | Result |
+|---|---|
+| Ordinary request, p95 under 1 s | Met with 5,000 people pausing. Not met with 10,000 on one laptop |
+| Cached reads, p95 under 300 ms | Not measured separately |
+| No duplicate order | Met: 0 in every run |
+| No order without approval | Met: 800 forged approvals refused. The failure tests did find that a large order could skip its second approval; it was fixed and has a test |
+| No lost order after a crash | Met: 300 people, one server killed, 300 orders |
+| Works when the AI is down | Browsing, cart and approval use no model. Not tested under load |
+
+**What changed the speed.** Before, 20,000 people took 162.6 s (p95 166.3 s) at 120 orders a second. Describing the MCP tools once, not for every request, took about a quarter of the server's work away.
+
+**What limits it now.** Processor time in the app servers, spread thinly: no single function takes more than 5%. The next step is more copies, not more parts.
+
+**Failure tests** (`scripts/failures.ts`, 8 of 8 pass): 20 presses at once, two previews at once, a killed server, cut connections, tables locked for 10 s, the database stopped for 10 s, cancel races, forged approvals.
+
+**Not tested**: Vercel and Neon, separately or together; the web app, open tabs or chat under load; steady network delay. Before relying on section 3, run `CHECK_THINK=10 node scripts/check.ts <url>` against the hosted app and watch Neon's processor and connection graphs.

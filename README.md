@@ -91,15 +91,15 @@ node scripts/eval.ts https://your-app.vercel.app 25
 
 ### Results
 
-All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 8 chats at a time. This is the last of three runs in a row, all 40/40:
+All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 4 chats at a time, after the last change to Genie:
 
 | Metric | Value |
 |---|---|
 | Task success | 40/40 |
 | Constraint violations | 0 |
 | Avg tool calls | 2.1 |
-| Avg latency (model time) | 3.2 s |
-| Tokens in / out | 435,760 / 4,065 |
+| Avg time per message, tools included | 3.1 s |
+| Tokens in / out | 436,959 / 4,001 |
 | Cost | $0.046 for all 40 |
 
 The 40 intents are 13 different requests repeated for different users, and the model varies between runs, so expect an occasional miss.
@@ -118,6 +118,8 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 | 5 | 39/40 | "something nice" got a recommendation, not a question | The prompt and the tool description both say to ask first |
 | 6, 7 | 40/40, 39/40 | The user said yes, and Genie copied the 36-character confirmation id with one extra letter. The gate refused it and Genie gave up | Ids are `cnf_` plus 12 characters, and a wrong one is told to copy it again. The user's yes still counts |
 | 8 to 10 | 40/40 each | | |
+| 11 | 35/40 | Every preview failed. The database table had gained a column, and the test server had been running since before that | None in Genie. A fresh start adds the column |
+| 12 | 40/40 | | |
 
 ### Search ranking
 
@@ -167,15 +169,25 @@ To retrain: `pip install -r ml/requirements.txt`, then `python ml/price.py` and 
 
 `node scripts/check.ts [url] [crowd sizes]` uses only the public endpoints. It runs 15 ordering tasks with diet, allergy, budget, approval and injected-text traps (15/15 pass). Then everyone orders at once and presses "place" twice. Each person must end up with exactly one order, their own.
 
-Two production servers sharing one Postgres, all on one laptop:
+Four production servers and one Postgres, all on one laptop (i5-11260H, 16 GB). Everyone arrives in the same moment, so this is time spent in a queue:
 
-| People at once | Correct | Median full order |
-|---|---|---|
-| 10 | 10 | 0.3 s |
-| 50 | 50 | 1.7 s |
-| 100 | 100 | 3.4 s |
-| 200 | 200 | 6.4 s |
-| 500 | 500 | 16.6 s |
+| People at once | Correct | Full order, median | p95 | p99 | Orders a second | One request, p95 |
+|---|---|---|---|---|---|---|
+| 500 | 500 | 3.7 s | 3.8 s | 3.8 s | 131 | 956 ms |
+| 3,000 | 3,000 | 18.3 s | 18.8 s | 18.9 s | 159 | 1.6 s |
+| 10,000 | 10,000 | 56.7 s | 58.6 s | 58.6 s | 170 | 1.7 s |
+| 20,000 | 20,000 | 96.0 s | 99.2 s | 99.4 s | 201 | 2.0 s |
+
+People do not all tap in the same moment. With an average pause of 10 seconds before each step (`CHECK_THINK=10`):
+
+| People ordering | Correct | Requests a second | One request, median | p95 | p99 |
+|---|---|---|---|---|---|
+| 2,000 | 2,000 | 159 | 6 ms | 13 ms | 17 ms |
+| 5,000 | 5,000 | 382 | 6 ms | 16 ms | 26 ms |
+| 10,000 | 10,000 | 731 | 23 ms | 1.5 s | 2.0 s |
+
+`scripts/failures.ts` breaks things on purpose: 20 presses at once, a killed server, cut connections, locked tables, a stopped database, cancel races and forged approvals. All 8 pass: no lost, doubled or unapproved order.
+What this means for size and cost is in [docs/capacity.md](docs/capacity.md).
 
 An earlier run failed 12 of 50 people: pressing "place" twice could crash on a cart the first press had just emptied. The cart is now read once per check. No order was wrong or doubled.
 
