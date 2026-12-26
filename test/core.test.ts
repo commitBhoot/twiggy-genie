@@ -125,7 +125,8 @@ test("Genie cannot order without a later yes, and needs two above 2000", async (
   assert.match(orderGate(state, "c1")!, /one more time/);
   onUserMessage(state, "yes");
   assert.equal(orderGate(state, "c1"), null);
-  assert.ok(orderGate(state, "other"));
+  assert.match(orderGate(state, "c1b")!, /Copy it exactly/, "a miscopied id is refused");
+  assert.equal(orderGate(state, "c1"), null, "and the approval is still there for the retry");
 });
 
 test("chat allergies are caught and only a plain yes is a yes", () => {

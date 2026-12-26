@@ -48,7 +48,7 @@ Any change to an item, quantity, price, fee or address, a new preview, or 5 minu
 
 ## Still open
 
-- Group ordering from a shared link.
+- Group ordering from a shared link works on the server and has tests, but has no screens yet.
 - Live (word by word) transcription. Recordings are transcribed after the user stops speaking.
 - Food photography: the dataset has no images.
 - An MCP server cannot tell whether an outside assistant really asked its user before calling `place_order`.

@@ -114,7 +114,7 @@ export function buildServer(user: User, extra: string[] = []) {
 
   const pick = dish.extend({ kind: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), cuisine: z.string() });
   tool("get_recommendations",
-    "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask what to eat, for something different, or name a craving. `reasons` say why each was picked.",
+    "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask for a recommendation, ask what to eat, want something different, or name a craving. A bare 'something nice' is too vague: ask what they feel like first. `reasons` say why each was picked.",
     { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional() },
     {
       title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),

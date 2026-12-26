@@ -10,6 +10,7 @@ const { createUser, createToken, userByToken, updateProfile } = await import("..
 const shop = await import("../lib/commerce.ts");
 const group = await import("../lib/group.ts");
 const taste = await import("../lib/taste.ts");
+const { busyChance, demandModel } = await import("../lib/demand.ts");
 const { baseName } = await import("../lib/rank.ts");
 const { q } = await import("../lib/db.ts");
 
@@ -208,4 +209,18 @@ test("a warning keeps one person's food away from another's allergy", async () =
   const { warnings } = await shop.previewOrder(await host.me());
   assert.ok(warnings.some((w) => w.includes(risky.name) && w.includes("Keep it apart")), warnings.join());
   assert.ok(!warnings.join().includes("Avoids"));
+});
+
+test("the demand model scores the same here as in Python", () => {
+  const { checks } = demandModel();
+  assert.equal(checks.length, 48);
+  for (const c of checks) assert.ok(Math.abs(busyChance(c.city, c.cuisine, c.price_rank) - c.busy) < 0.0005, `${c.city} ${c.cuisine}`);
+});
+
+test("demand nudges but cannot outweigh what someone actually orders", async () => {
+  const p = await person({ city: "Chennai" });
+  const cuisine = ["Seafood", "Healthy", "Chinese"], [dish] = await q(
+    "select d.*, r.cuisine from dishes d join restaurants r on r.id=d.restaurant_id where r.city='Chennai' and r.is_open and r.cuisine = any($1) and d.veg_type='veg' order by d.id limit 1", [cuisine]);
+  for (let i = 1; i <= 4; i++) await ordered(p, dish, i);
+  assert.equal((await taste.recommend(await p.me(), {}, [], NOW)).picks[0].cuisine, dish.cuisine);
 });

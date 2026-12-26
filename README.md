@@ -78,18 +78,18 @@ node scripts/eval.ts https://your-app.vercel.app 25
 
 ### Results
 
-All 40 sample intents, run on 26 December 2026 with `gpt-6-luna`, against a local production build on Postgres, 10 chats at a time:
+All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 8 chats at a time. This is the last of three runs in a row, all 40/40:
 
 | Metric | Value |
 |---|---|
 | Task success | 40/40 |
 | Constraint violations | 0 |
 | Avg tool calls | 2.1 |
-| Avg latency (model time) | 2.9 s |
-| Tokens in / out | 408,616 / 4,201 |
-| Cost | $0.043 for all 40 |
+| Avg latency (model time) | 3.2 s |
+| Tokens in / out | 435,760 / 4,065 |
+| Cost | $0.046 for all 40 |
 
-The 40 intents are 13 different requests repeated for different users, and this is one run, so expect some variation.
+The 40 intents are 13 different requests repeated for different users, and the model varies between runs, so expect an occasional miss.
 
 The eval has its own safety check, separate from the app's. An intent with no safe open dish in that city passes if Genie declines.
 
@@ -101,6 +101,10 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 | 2 | 38/40 | "jain food, gluten free" found nothing. Genie searched for those words, and the search needed every word in a dish name | The ranking below |
 | 2 | | "Spice House 7" is not in the dataset. Genie said so and the eval marked it wrong | The eval now accepts that answer |
 | 3 | 40/40 | | |
+| 4 | 39/40 | After adding recommendations: with no biryani in Delhi, Genie put kathi rolls in the cart without asking | A missing dish is never substituted; Genie offers the closest and asks |
+| 5 | 39/40 | "something nice" got a recommendation, not a question | The prompt and the tool description both say to ask first |
+| 6, 7 | 40/40, 39/40 | The user said yes, and Genie copied the 36-character confirmation id with one extra letter. The gate refused it and Genie gave up | Ids are 12 characters, and a wrong one is told to copy it again. The user's yes still counts |
+| 8 to 10 | 40/40 each | | |
 
 ### Search ranking
 
@@ -116,6 +120,23 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 | Hindi and other spellings | 49 | 10% | 100% |
 
 The ranking was tuned on these same cases, and the Hindi list only covers words we thought of, so real requests will score lower.
+
+### Demand model
+
+`ml/train.py` trains a small LightGBM model on the [Swiggy Restaurants dataset](https://www.kaggle.com/datasets/abhijitdahatonde/swiggy-restuarant-dataset) (Kaggle, listed as CC0; 8,673 restaurants after removing duplicates). It predicts whether a restaurant has at least 100 ratings, as a stand-in for being busy, from its city, cuisines and price rank. Five-fold test, with a chain's branches never split between training and testing:
+
+| Model | AUC | Average precision | Log loss | NDCG@10 per city |
+|---|---|---|---|---|
+| Same guess for everyone | 0.500 | 0.337 | 0.643 | 0.351 |
+| City and cuisine averages | 0.604 | 0.447 | 0.630 | 0.456 |
+| Logistic regression | 0.644 | 0.487 | 0.613 | **0.610** |
+| LightGBM (used) | **0.653** | **0.495** | **0.609** | 0.583 |
+
+This is a weak signal, and LightGBM barely beats logistic regression. So it only nudges the order of recommendations, and what someone actually orders counts for more. It never sees or changes the allergy, diet, budget or stock checks. The data has no dishes, order times or customers, so nothing personal was learned from it. Only the contest's restaurants can be ordered.
+
+We also looked at a 50,000-order dataset and left it out: cuisine there has no link to city, time of day or weather, which suggests the orders were generated at random.
+
+To retrain: `pip install -r ml/requirements.txt`, then `python ml/train.py path/to/swiggy.csv`. The app reads `data/demand-model.json` and does not need Python.
 
 ### Trap tasks and many people at once
 

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { User } from "./auth.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
@@ -103,7 +103,7 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
   });
   const note = !results.length
     ? "Nothing matched every filter. Try once more with fewer words or filters. If that is empty too, tell the user it is not available and offer something else."
-    : exact.length ? "" : `Nothing matches "${f.query}" fully. These are the closest dishes. If they are not what the user asked for, say it is not available and ask before adding one.`;
+    : exact.length ? "" : `Nothing matches "${f.query}" fully. These are the closest dishes. If the user named a dish and it is not here, do not add a substitute: say it is not available, offer one or two of these and ask.`;
   return { city: user.city, results, note };
 }
 
@@ -252,7 +252,8 @@ export async function previewOrder(user: User, limits: Limits = {}, extra: strin
   if (limits.max_eta_minutes && cart.eta_minutes! > limits.max_eta_minutes) {
     throw new AppError(`Delivery takes about ${cart.eta_minutes} minutes, longer than the ${limits.max_eta_minutes} asked for`, 409, "TOO_SLOW");
   }
-  const id = `cnf_${randomUUID()}`;
+  // short, because models miscopy long ids; it only works for this user, once, for 5 minutes
+  const id = `cnf_${randomBytes(6).toString("hex")}`;
   await q(`insert into confirmations(id, user_id, session, cart_hash, total, expires_at)
     values($1,$2,$3,$4,$5, now() + make_interval(mins => $6))
     on conflict (user_id) where used_at is null

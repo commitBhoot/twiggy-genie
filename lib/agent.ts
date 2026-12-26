@@ -18,7 +18,8 @@ const newState = (): ChatState => ({ messages: [], turn: 0, pending: null, avoid
 /** The code gate in front of place_order: the user must have said yes, in a later message than the preview. */
 export function orderGate(state: ChatState, confirmationId: unknown): string | null {
   const p = state.pending;
-  if (!p || p.id !== confirmationId) return "Call preview_order, show the cart to the user and wait for their yes first.";
+  if (!p) return "Call preview_order, show the cart to the user and wait for their yes first.";
+  if (p.id !== confirmationId) return "That is not the confirmation_id of the latest preview. Copy it exactly from the last preview_order result and try again.";
   if (p.turn >= state.turn || p.yes < 1) return "The user has not said yes to this preview yet. Show it and ask them to confirm.";
   if (p.total > HIGH_VALUE && p.yes < 2) return `This order is ₹${p.total}, above ₹${HIGH_VALUE}. Ask the user to confirm one more time.`;
   return null;
@@ -43,7 +44,7 @@ Recent orders, for "my usual" or "same as last time": ${history || "none"}.
 
 Deciding to ask or act:
 - Act when the request names a food, cuisine, restaurant or a usable constraint. Search, pick the best option and add it to the cart.
-- Ask exactly one short clarifying question, without calling tools, when you cannot tell what food they want ("something nice") or what a reference points to ("make it two" with an empty cart: check view_cart first).
+- Ask exactly one short clarifying question, without calling tools, when you cannot tell what food they want ("something nice", "order me something": do not use get_recommendations for these) or what a reference points to ("make it two" with an empty cart: check view_cart first).
 - "make it two" means set the quantity of the current item to 2. "swap X for Y" means add the new dish and set the old one to quantity 0.
 - "for two" means quantity 2.
 
@@ -53,6 +54,7 @@ Ordering:
 - Call place_order only after the user answers yes in a new message. Above ₹${HIGH_VALUE} ask a second time.
 - Say in one line why a recommendation fits, using the reasons the tools return. For "why not this dish?" or an unavailable dish, use get_dish_details and offer its alternatives.
 - Ingredient lists are not available, only declared allergens. Say "no peanut declared", never "peanut free".
+- When the dish they named is not available, add nothing. Say so, name the closest one or two dishes with prices, and ask which they want.
 - If the user says not to order yet, change the cart and stop there.${via === "voice" ? "\n- This message was spoken and may be misheard. Repeat back any allergy, quantity or price you acted on. A spoken yes cannot place an order: ask them to press Approve on the ticket or type yes." : ""}
 - If nothing safe matches, say why and offer the closest safe alternative. Never claim a dish is safe unless a tool returned it.
 

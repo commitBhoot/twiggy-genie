@@ -45,8 +45,13 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const latestVoice = useRef(voice);
   useEffect(() => { latestVoice.current = voice; });
 
-  useEffect(() => { api<{ title: string; picks: Suggestions["dishes"]; specials: Suggestions["dishes"] }>("recommendations")
-      .then((r) => setSuggestions({ title: r.title, dishes: [...new Map([...r.picks, ...r.specials].map((d) => [d.dish_id, d])).values()] })).catch(() => {}); }, [user]);
+  useEffect(() => {
+    api<{ title: string; picks: Suggestions["dishes"]; specials: Suggestions["dishes"] }>("recommendations").then(({ title, picks, specials }) => {
+      // a dish in both lists keeps its place and its personal reasons
+      const dishes = new Map([...picks, ...specials, ...picks].map((d) => [d.dish_id, d]));
+      setSuggestions({ title, dishes: [...dishes.values()] });
+    }).catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     if (!toast || toast.error) return;

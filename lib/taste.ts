@@ -1,8 +1,9 @@
 // What this person and this city like, worked out from real orders. Every dish offered here comes out of search(),
 // so diet, allergies and opening status are already enforced: ranking can only reorder safe dishes.
-import { charges, search } from "./commerce.ts";
 import type { User } from "./auth.ts";
+import { charges, CUISINES, search } from "./commerce.ts";
 import { q } from "./db.ts";
+import { busyChance } from "./demand.ts";
 import { baseName } from "./rank.ts";
 
 export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", "Light", "Filling", "Street food", "Something new"] as const;
@@ -121,8 +122,24 @@ function shuffle(seed: string) {
   return (h >>> 0) / 2 ** 32;
 }
 
+/** The model's view of this city's demand: 0 to 1 for a dish, and the two cuisines that stay busiest there. */
+function cityDemand(city: string, prices: number[]) {
+  const sorted = [...prices].sort((a, b) => a - b);
+  const typical = CUISINES.map((cuisine) => ({ cuisine, busy: busyChance(city, cuisine, 0.5) })).sort((a, b) => b.busy - a.busy);
+  const known = new Map<string, number>();
+  return {
+    busiest: typical.slice(0, 2).map((c) => c.cuisine),
+    of(cuisine: string, price: number) {
+      const rank = Math.round((20 * sorted.findLastIndex((p) => p <= price)) / Math.max(1, sorted.length - 1)) / 20;
+      const key = `${cuisine}${rank}`;
+      if (!known.has(key)) known.set(key, busyChance(city, cuisine, rank));
+      return known.get(key)!;
+    },
+  };
+}
+
 /** How well a dish suits this person, this hour, this weather and this city, with the reasons that really counted. */
-function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisines: string[] }, weather: Weather | null, popular: Map<string, number>, day: string) {
+function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisines: string[] }, weather: Weather | null, popular: Map<string, number>, demand: ReturnType<typeof cityDemand>, day: string) {
   const name = baseName(d.name);
   const reasons: string[] = [];
   const share = taste.cuisines.find((c) => c.name === d.cuisine)?.share ?? 0;
@@ -140,8 +157,10 @@ function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisine
   if (weather && weather.temperature >= 35 && tags(name).includes("light")) { context += 0.2; reasons.push(`Light, for ${weather.temperature}°C`); }
   const crowd = popular.get(name) ?? 0;
   if (crowd) { context += 0.2; reasons.push(`${crowd} people in ${user.city} ordered it this month`); }
+  context += 0.3 * demand.of(d.cuisine, d.price); // the model is only a little better than chance, so it nudges and never decides
   const quality = (d.rating - 3) / 2 + (1 - Math.min(d.eta_minutes, 90) / 90) * 0.3;
   if (d.rating >= 4.5) reasons.push(`Rated ${d.rating}`);
+  if (demand.busiest.includes(d.cuisine)) reasons.push(`${d.cuisine} places stay busy in ${user.city}`);
   return { d, name, known, similar, personal, reasons, quality, score: personal + context + 0.5 * quality + 0.1 * shuffle(`${user.id}${day}${d.dish_id}`) };
 }
 
@@ -165,8 +184,9 @@ export async function recommend(user: User, { craving, max_price }: { craving?: 
   const popular = new Map(trends.dishes.map((d) => [d.name, d.people]));
   const day = new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const offers: Offer[] = found.results.flatMap((r) => r.dishes.map((d) => ({ ...d, restaurant_id: r.restaurant_id, restaurant_name: r.name, cuisine: r.cuisine })));
+  const demand = cityDemand(user.city, offers.map((d) => d.price));
   const judged = offers.filter((d) => max_price === undefined || payable(d) <= max_price)
-    .map((d) => judge(d, user, taste, slot, weather, popular, day)).sort((a, b) => b.score - a.score);
+    .map((d) => judge(d, user, taste, slot, weather, popular, demand, day)).sort((a, b) => b.score - a.score);
   type Judged = (typeof judged)[number];
   const show = (kind: string, j: Judged, reasons = j.reasons) => ({ kind, ...j.d, reasons: reasons.slice(0, 3) });
   // one size of each dish is enough

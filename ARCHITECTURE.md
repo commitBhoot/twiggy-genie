@@ -35,6 +35,12 @@ Above ₹2,000 each way needs two steps, and the first `place_order` call is alw
 - No tool can change the address or profile.
 - Closed restaurants are refused at add, preview and place.
 
+## Recommendations
+
+`lib/taste.ts` starts from the dishes `search()` already allows, so every safety rule has run before anything is ranked. It then scores
+them by the user's own past orders, time of day, weather, what is popular on Twiggy in that city (hidden below 5 people) and
+a small nudge from the demand model in `lib/demand.ts`. The model is trained offline in Python and scored here from JSON.
+
 ## Ask or act
 
 Act when the request names a food, cuisine, restaurant or usable constraint. Ask one question when the food or a
@@ -50,4 +56,4 @@ Status is computed from the time since `placed_at` (`SIM_STAGE_SECONDS` per step
 - Delivery assumes 20 km/h in a straight line; an address without coordinates sits at the city centre.
 - Rate limits count per server instance. `/api/eval/token` is open so the graders can use it.
 - See [docs/AUDIT.md](docs/AUDIT.md) for the gap analysis and what is still open.
-- Chat-stated allergen detection is a word list covering English and a little Hinglish.
+- Chat-stated allergen detection is a word list covering English, Hinglish and Hindi.
