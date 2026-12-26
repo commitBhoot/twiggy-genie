@@ -49,6 +49,18 @@ Claude Desktop (`claude_desktop_config.json`):
 { "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--header", "Authorization: Bearer <token>"] } } }
 ```
 
+## Web app
+
+Runs in any browser, on a computer or a phone, in light and dark.
+
+- **Food**: restaurants open now, by cuisine, rating, time, price or search, with their menus
+- **Genie**: chat or voice, with today's picks
+- **Crave**: one dish at a time to skip, save or add
+- **Group**: a link friends use to add their own food, checked against their own rules
+
+Nobody is offered a dish that breaks their own diet or allergy rules. All four fill the same ticket, and only its Approve button or a typed yes places the order.
+The food pictures are drawings (`app/components/Plate.tsx`), because the dataset has no photos.
+
 ## Commerce API
 
 Under `/api`, with a bearer token or the session cookie. Every call and type is in [docs/API.md](docs/API.md).

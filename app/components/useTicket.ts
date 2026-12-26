@@ -110,7 +110,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
     (replace_cart) => api<Cart & { changes: { name: string; change: string }[] }>(`orders/${order.order_id}/repeat`, "POST", { replace_cart }),
     ({ changes }) => (changes.length ? fail(new Error(changes.map((c) => `${c.name}. ${c.change}`).join(". "))) : tell("Your past order is on the ticket")));
 
-  async function setQuantity(item: CartItem, change: number) {
+  async function setQuantity(item: { dish_id: string; name: string }, change: number) {
     try {
       const next = await inOrder(() => {
         // read when the call runs, so quick repeated clicks each count
@@ -146,10 +146,11 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
         announce(`First approval given. ${rupees(total)} is above ₹2,000, so approve a second time to order.`);
       }
     } catch (e) {
-      const { status } = e as ApiError;
+      const { status, code } = e as ApiError;
       // a refusal voids the approval; after a lost reply the order may exist, so look before asking again
       if (status >= 400 && status < 500) setApproval(null);
-      fail(e);
+      // the server words this one for an AI client
+      fail(code === "BAD_CONFIRMATION" ? new Error("The ticket changed or the approval ran out, so nothing was ordered. Review it again.") : e);
       refresh();
       api<Order[]>("orders").then(showOrders).catch(() => {});
     }

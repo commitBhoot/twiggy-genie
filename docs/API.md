@@ -27,11 +27,13 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 | `PUT me` profile | `{ok}` |
 | `POST me/token` | `{token}` for MCP clients |
 | `GET recommendations?craving` | `{title, slot, weather, evidence, note, picks, specials}`; each pick is a `Dish & {kind, restaurant_id, restaurant_name, cuisine}` |
-| `GET taste`, `DELETE taste` | what past orders say and what is popular in the city; delete forgets it |
+| `GET crave?craving&saved=true` | `{dishes}`: up to 20 of the same picks with `saved`, one per dish name; skipped dishes stay away for 7 days |
+| `POST crave/vote` `{dish_id, liked}` | `true` saves, `false` skips, `null` clears |
+| `GET taste`, `DELETE taste` | what past orders say and what is popular in the city; delete forgets it, saves and skips too |
 | `POST orders/:id/repeat` `{replace_cart?}` | `Cart & {changes: {name, change, instead: Dish[]}[]}` |
 | `GET group`, `POST group`, `DELETE group` | the host's open group order: read, open on the current cart, end |
 | `GET groups/:id`, `POST groups/:id/join`, `POST groups/:id/dishes` `{dish_id, quantity}` | a friend's view: people, shares, a menu safe for them |
-| `GET restaurants?query&cuisine&max_price&max_eta_minutes&min_spice&max_spice` | `{city, note, results: (Restaurant & {match_count, dishes: Dish[]})[]}` |
+| `GET restaurants?query&cuisine&veg_only&min_rating&limit&max_price&max_eta_minutes&min_spice&max_spice` | `{city, note, results: (Restaurant & {match_count, dishes: Dish[]})[]}` |
 | `GET dishes/:id` | `DishDetails` |
 | `GET cart`, `DELETE cart` | `Cart` |
 | `POST cart` `{dish_id, quantity, mode: "add" or "set", replace_cart?}` | `Cart`. Code `OTHER_RESTAURANT` (409) means ask, then resend with `replace_cart: true` |

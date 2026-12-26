@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { z } from "zod";
 import { ALLERGENS, type User } from "./auth.ts";
 import * as shop from "./commerce.ts";
@@ -31,16 +32,128 @@ const order = {
   total: z.number(), address: z.string(), eta_minutes: z.number(), placed_at: z.string(),
 };
 
+type Caller = { user: User; extra: string[] };
+type Tool = { name: string; description: string; inputSchema: z.ZodObject; outputSchema: z.ZodObject; run: (caller: Caller, args: any) => Promise<object> };
+
+// described once: building these for every request took a quarter of the server's time under load
+const TOOLS: Tool[] = [];
+const tool = (name: string, description: string, input: z.ZodRawShape, output: z.ZodRawShape, run: Tool["run"]) =>
+  TOOLS.push({ name, description, inputSchema: z.object(input), outputSchema: z.object(output), run });
+const jsonSchemaValidator = new AjvJsonSchemaValidator();
+
+tool("search_restaurants",
+  "Search open restaurants and dishes in the user's city. Results already exclude dishes that break the user's diet or allergies. Prices are in rupees.",
+  {
+    query: z.string().max(80).optional().describe("The dish or restaurant wanted, e.g. 'paneer biryani'. Write it in English letters. Typos and Hindi names are fine. Put diet, allergens, price, spice and time in their own fields."),
+    cuisine: z.string().optional().describe(`Exactly one of: ${shop.CUISINES.join(", ")}. Leave out unless the user named one.`),
+    veg_only: z.boolean().optional(), max_price: z.number().min(1).optional(), min_rating: z.number().optional(),
+    max_eta_minutes: z.number().min(1).optional(),
+    min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
+    exclude_allergens: z.array(z.enum(ALLERGENS)).optional(), limit: z.number().int().min(1).max(20).optional(),
+  },
+  { city: z.string(), results: z.array(restaurant.extend({ match_count: z.number(), dishes: z.array(dish) })), note: z.string() },
+  ({ user, extra }, args) => shop.search(user, args, extra));
+
+tool("get_menu", "Menu of one restaurant, limited to dishes this user can safely eat.",
+  { restaurant_id: z.string() },
+  { restaurant, delivers_to_you: z.boolean(), dishes: z.array(dish), hidden_for_your_diet_or_allergies: z.number() },
+  ({ user, extra }, args) => shop.menu(user, args.restaurant_id, extra));
+
+tool("add_to_cart",
+  "Add a dish to the cart, or set its quantity with mode='set' (quantity 0 removes it). One restaurant per cart.",
+  {
+    dish_id: z.string(), quantity: z.number().int().min(0).max(50).optional(), mode: z.enum(["add", "set"]).optional(),
+    replace_cart: z.boolean().optional().describe("Empty a cart from another restaurant first. Ask the user before using it."),
+  }, cart, ({ user, extra }, args) => shop.addToCart(user, args, extra));
+
+tool("view_cart", "Show the current cart, total and delivery ETA.", {}, cart, ({ user }) => shop.viewCart(user));
+
+tool("preview_order",
+  "Price the cart and get a confirmation_id valid for 5 minutes. Show the result to the user and wait for an explicit yes before place_order.",
+  {
+    max_total: z.number().min(1).optional().describe("The most the user said they will pay. The preview is refused above it."),
+    max_eta_minutes: z.number().min(1).optional().describe("The longest delivery time the user accepts"),
+  },
+  {
+    confirmation_id: z.string(), expires_in_seconds: z.number(), address: z.string(), ...cart,
+    approvals_needed: z.number(), checks: z.array(z.string()), warnings: z.array(z.string()),
+  },
+  ({ user, extra }, args) => shop.previewOrder(user, args, extra));
+
+tool("get_user_profile", "The signed-in user's diet, allergies, city, address and usual budget.", {},
+  { name: z.string(), city: z.string(), address: z.string(), diet: z.string(), allergens: z.array(z.string()), budget: z.number().nullable() },
+  async ({ user }) => ({ name: user.name, city: user.city, address: user.address, diet: user.diet, allergens: user.allergens, budget: user.budget }));
+
+tool("search_menu", "Search the dishes of one restaurant that this user can safely eat.",
+  {
+    restaurant_id: z.string(), query: z.string().max(80).optional(), max_price: z.number().min(1).optional(),
+    min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
+  },
+  { dishes: z.array(dish), note: z.string() },
+  async ({ user, extra }, args) => {
+    const { results, note } = await shop.search(user, { ...args, dishes_each: 25 }, extra);
+    return { dishes: results[0]?.dishes ?? [], note };
+  });
+
+tool("get_dish_details", "One dish in full: whether this user can have it, why not, and the closest dishes they can have. Use it for 'why not this?' and for substitutions.",
+  { dish_id: z.string() },
+  {
+    dish, restaurant, allowed: z.boolean(), blocked_reasons: z.array(z.string()),
+    ingredients: z.null().describe("Ingredient lists are not provided by restaurants. Say so if asked."), alternatives: z.array(dish),
+  },
+  ({ user, extra }, args) => shop.dishDetails(user, args.dish_id, extra));
+
+const pick = dish.extend({ kind: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), cuisine: z.string() });
+tool("get_recommendations",
+  "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask for a recommendation, ask what to eat, want something different, or name a craving. A bare 'something nice' is too vague: ask what they feel like first. `reasons` say why each was picked.",
+  { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional() },
+  {
+    title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),
+    evidence: z.string().describe("How many past orders the picks rest on: none, a little, some, a lot"), note: z.string(),
+    picks: z.array(pick), specials: z.array(pick).describe("Best rated dish of each cuisine nearby"),
+  },
+  ({ user, extra }, args) => recommend(user, args, extra));
+
+tool("get_taste_profile", "What this user usually orders, and what is popular in their city now. Use it for 'my usual', 'what do I usually eat' and 'what is trending'. If a note says there is not enough data, say so.",
+  {},
+  {
+    orders: z.number(), evidence: z.string(), cuisines: z.array(z.object({ name: z.string(), share: z.number() })), favourites: z.array(z.string()),
+    average_spice: z.number().nullable(), average_order: z.number().nullable(), usual_now: z.string().nullable(), tried: z.array(z.string()),
+    trends: z.object({ city: z.string(), slot: z.string(), dishes: z.array(z.object({ name: z.string(), people: z.number() })), note: z.string() }),
+  },
+  async ({ user }) => ({ ...(await tasteProfile(user)), trends: await cityTrends(user.city) }));
+
+tool("repeat_order", "Put a past order back in the cart. Re-checks price, availability, diet and allergies, and lists what changed. Does not place it: preview_order comes next.",
+  { order_id: z.string(), replace_cart: z.boolean().optional().describe("Empty the current cart first. Ask the user before using it.") },
+  { ...cart, changes: z.array(z.object({ name: z.string(), change: z.string(), instead: z.array(dish) })) },
+  ({ user, extra }, args) => shop.repeatOrder(user, args.order_id, args.replace_cart, extra));
+
+tool("update_cart_item", "Set the quantity of a dish already in the cart.",
+  { dish_id: z.string(), quantity: z.number().int().min(1).max(50) }, cart,
+  ({ user, extra }, args) => shop.addToCart(user, { ...args, mode: "set" }, extra));
+
+tool("remove_from_cart", "Remove a dish from the cart.", { dish_id: z.string() }, cart,
+  ({ user, extra }, args) => shop.addToCart(user, { dish_id: args.dish_id, quantity: 0, mode: "set" }, extra));
+
+tool("place_order",
+  "Place the previewed order. Only call after the user has seen the preview and said yes.",
+  {
+    confirmation_id: z.string().describe("From preview_order"),
+    confirm_high_value: z.boolean().optional().describe("Above ₹2000 the first call is always refused. Ask the user again, then call a second time with true."),
+  }, order, ({ user, extra }, args) => shop.placeOrder(user, args.confirmation_id, args.confirm_high_value, extra));
+
+tool("track_order", "Current status of an order.", { order_id: z.string() }, order, ({ user }, args) => shop.trackOrder(user, args.order_id));
+
+tool("cancel_order", "Cancel an order that has not started preparing.", { order_id: z.string() }, order,
+  ({ user }, args) => shop.cancelOrder(user, args.order_id));
+
 /** One server per request, bound to one authenticated user. `extra` are allergens ruled out in this chat. */
 export function buildServer(user: User, extra: string[] = []) {
-  const server = new McpServer({ name: "twiggy", version: "1.0.0" });
-  const tool = (
-    name: string, description: string, inputSchema: z.ZodRawShape, outputSchema: z.ZodRawShape,
-    run: (args: any) => Promise<object>,
-  ) => {
+  const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { jsonSchemaValidator });
+  for (const { name, description, inputSchema, outputSchema, run } of TOOLS) {
     server.registerTool(name, { description, inputSchema, outputSchema }, async (args: any) => {
       try {
-        const result = (await audited(user.id, name, () => run(args))) as Record<string, unknown>;
+        const result = (await audited(user.id, name, () => run({ user, extra }, args))) as Record<string, unknown>;
         return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {
         const known = error instanceof AppError;
@@ -48,113 +161,6 @@ export function buildServer(user: User, extra: string[] = []) {
         return { content: [{ type: "text" as const, text: known ? `${error.message} [${error.code}]` : "Internal error [INTERNAL]" }], isError: true };
       }
     });
-  };
-
-  tool("search_restaurants",
-    "Search open restaurants and dishes in the user's city. Results already exclude dishes that break the user's diet or allergies. Prices are in rupees.",
-    {
-      query: z.string().max(80).optional().describe("The dish or restaurant wanted, e.g. 'paneer biryani'. Write it in English letters. Typos and Hindi names are fine. Put diet, allergens, price, spice and time in their own fields."),
-      cuisine: z.string().optional().describe(`Exactly one of: ${shop.CUISINES.join(", ")}. Leave out unless the user named one.`),
-      veg_only: z.boolean().optional(), max_price: z.number().min(1).optional(), min_rating: z.number().optional(),
-      max_eta_minutes: z.number().min(1).optional(),
-      min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
-      exclude_allergens: z.array(z.enum(ALLERGENS)).optional(), limit: z.number().int().min(1).max(20).optional(),
-    },
-    { city: z.string(), results: z.array(restaurant.extend({ match_count: z.number(), dishes: z.array(dish) })), note: z.string() },
-    (args) => shop.search(user, args, extra));
-
-  tool("get_menu", "Menu of one restaurant, limited to dishes this user can safely eat.",
-    { restaurant_id: z.string() },
-    { restaurant, delivers_to_you: z.boolean(), dishes: z.array(dish), hidden_for_your_diet_or_allergies: z.number() },
-    (args) => shop.menu(user, args.restaurant_id, extra));
-
-  tool("add_to_cart",
-    "Add a dish to the cart, or set its quantity with mode='set' (quantity 0 removes it). One restaurant per cart.",
-    {
-      dish_id: z.string(), quantity: z.number().int().min(0).max(50).optional(), mode: z.enum(["add", "set"]).optional(),
-      replace_cart: z.boolean().optional().describe("Empty a cart from another restaurant first. Ask the user before using it."),
-    }, cart, (args) => shop.addToCart(user, args, extra));
-
-  tool("view_cart", "Show the current cart, total and delivery ETA.", {}, cart, () => shop.viewCart(user));
-
-  tool("preview_order",
-    "Price the cart and get a confirmation_id valid for 5 minutes. Show the result to the user and wait for an explicit yes before place_order.",
-    {
-      max_total: z.number().min(1).optional().describe("The most the user said they will pay. The preview is refused above it."),
-      max_eta_minutes: z.number().min(1).optional().describe("The longest delivery time the user accepts"),
-    },
-    {
-      confirmation_id: z.string(), expires_in_seconds: z.number(), address: z.string(), ...cart,
-      approvals_needed: z.number(), checks: z.array(z.string()), warnings: z.array(z.string()),
-    },
-    (args) => shop.previewOrder(user, args, extra));
-
-  tool("get_user_profile", "The signed-in user's diet, allergies, city, address and usual budget.", {},
-    { name: z.string(), city: z.string(), address: z.string(), diet: z.string(), allergens: z.array(z.string()), budget: z.number().nullable() },
-    async () => ({ name: user.name, city: user.city, address: user.address, diet: user.diet, allergens: user.allergens, budget: user.budget }));
-
-  tool("search_menu", "Search the dishes of one restaurant that this user can safely eat.",
-    {
-      restaurant_id: z.string(), query: z.string().max(80).optional(), max_price: z.number().min(1).optional(),
-      min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
-    },
-    { dishes: z.array(dish), note: z.string() },
-    async (args) => {
-      const { results, note } = await shop.search(user, { ...args, dishes_each: 25 }, extra);
-      return { dishes: results[0]?.dishes ?? [], note };
-    });
-
-  tool("get_dish_details", "One dish in full: whether this user can have it, why not, and the closest dishes they can have. Use it for 'why not this?' and for substitutions.",
-    { dish_id: z.string() },
-    {
-      dish, restaurant, allowed: z.boolean(), blocked_reasons: z.array(z.string()),
-      ingredients: z.null().describe("Ingredient lists are not provided by restaurants. Say so if asked."), alternatives: z.array(dish),
-    },
-    (args) => shop.dishDetails(user, args.dish_id, extra));
-
-  const pick = dish.extend({ kind: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), cuisine: z.string() });
-  tool("get_recommendations",
-    "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask for a recommendation, ask what to eat, want something different, or name a craving. A bare 'something nice' is too vague: ask what they feel like first. `reasons` say why each was picked.",
-    { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional() },
-    {
-      title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),
-      evidence: z.string().describe("How many past orders the picks rest on: none, a little, some, a lot"), note: z.string(),
-      picks: z.array(pick), specials: z.array(pick).describe("Best rated dish of each cuisine nearby"),
-    },
-    (args) => recommend(user, args, extra));
-
-  tool("get_taste_profile", "What this user usually orders, and what is popular in their city now. Use it for 'my usual', 'what do I usually eat' and 'what is trending'. If a note says there is not enough data, say so.",
-    {},
-    {
-      orders: z.number(), evidence: z.string(), cuisines: z.array(z.object({ name: z.string(), share: z.number() })), favourites: z.array(z.string()),
-      average_spice: z.number().nullable(), average_order: z.number().nullable(), usual_now: z.string().nullable(), tried: z.array(z.string()),
-      trends: z.object({ city: z.string(), slot: z.string(), dishes: z.array(z.object({ name: z.string(), people: z.number() })), note: z.string() }),
-    },
-    async () => ({ ...(await tasteProfile(user)), trends: await cityTrends(user.city) }));
-
-  tool("repeat_order", "Put a past order back in the cart. Re-checks price, availability, diet and allergies, and lists what changed. Does not place it: preview_order comes next.",
-    { order_id: z.string(), replace_cart: z.boolean().optional().describe("Empty the current cart first. Ask the user before using it.") },
-    { ...cart, changes: z.array(z.object({ name: z.string(), change: z.string(), instead: z.array(dish) })) },
-    (args) => shop.repeatOrder(user, args.order_id, args.replace_cart, extra));
-
-  tool("update_cart_item", "Set the quantity of a dish already in the cart.",
-    { dish_id: z.string(), quantity: z.number().int().min(1).max(50) }, cart,
-    (args) => shop.addToCart(user, { ...args, mode: "set" }, extra));
-
-  tool("remove_from_cart", "Remove a dish from the cart.", { dish_id: z.string() }, cart,
-    (args) => shop.addToCart(user, { dish_id: args.dish_id, quantity: 0, mode: "set" }, extra));
-
-  tool("place_order",
-    "Place the previewed order. Only call after the user has seen the preview and said yes.",
-    {
-      confirmation_id: z.string().describe("From preview_order"),
-      confirm_high_value: z.boolean().optional().describe("Above ₹2000 the first call is always refused. Ask the user again, then call a second time with true."),
-    }, order, (args) => shop.placeOrder(user, args.confirmation_id, args.confirm_high_value, extra));
-
-  tool("track_order", "Current status of an order.", { order_id: z.string() }, order, (args) => shop.trackOrder(user, args.order_id));
-
-  tool("cancel_order", "Cancel an order that has not started preparing.", { order_id: z.string() }, order,
-    (args) => shop.cancelOrder(user, args.order_id));
-
+  }
   return server;
 }

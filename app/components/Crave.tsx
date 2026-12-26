@@ -1,34 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import type { DishActions } from "./DishCard.tsx";
 import { DietMark, Icon } from "./icons.tsx";
 import { allergenLine, CRAVINGS, rupees } from "./logic.ts";
-import { Plate } from "./Plate.tsx";
-import type { CraveDish } from "./types.ts";
-
-/** The colour behind a plate, by cuisine. */
-const FIELD: Record<string, string> = {
-  "South Indian": "turmeric", Seafood: "turmeric", "Street Food": "chutney", Healthy: "chutney",
-  "North Indian": "beet", Desserts: "beet", Chinese: "tamarind", Biryani: "tamarind",
-};
+import { fieldOf, Plate } from "./Plate.tsx";
+import type { CraveDish, User } from "./types.ts";
 
 /** One dish at a time, all of them safe for this user and ready to order. */
-export function Crave({ add, open, inCart, fail }: DishActions & { fail: (error: unknown) => void }) {
+export function Crave({ user, add, open, inCart, fail }: DishActions & { user: User; fail: (error: unknown) => void }) {
   const [show, setShow] = useState("");
+  const [round, setRound] = useState(0);
+  const [failed, setFailed] = useState(false);
   const [dishes, setDishes] = useState<CraveDish[] | null>(null);
+  const reel = useRef<HTMLUListElement>(null);
+  /** Where the keyboard was when its dish was skipped. */
+  const skippedAt = useRef<number | null>(null);
+  const showing = useRef(show);
 
   useEffect(() => {
     let current = true;
+    showing.current = show;
     setDishes(null);
+    setFailed(false);
     api<{ dishes: CraveDish[] }>(`crave${show === "Saved" ? "?saved=true" : show && `?craving=${encodeURIComponent(show)}`}`)
-      .then((r) => { if (current) setDishes(r.dishes); }, (e) => { if (current) { setDishes([]); fail(e); } });
+      .then((r) => { if (current) setDishes(r.dishes); }, (e) => { if (current) { setFailed(true); fail(e); } });
     return () => { current = false; };
-  }, [show]); // fail only sets state
+  }, [show, round, user]); // fail only sets state
+
+  useEffect(() => {
+    if (skippedAt.current !== null) reel.current?.children[Math.min(skippedAt.current, reel.current.children.length - 1)]?.querySelector<HTMLElement>(".crave-actions button")?.focus({ preventScroll: true });
+    skippedAt.current = null;
+  }, [dishes]);
 
   const vote = (dish: CraveDish, liked: boolean | null) => {
-    const before = dishes;
-    setDishes((list) => list && (liked === false ? list.filter((d) => d !== dish) : list.map((d) => (d === dish ? { ...d, saved: !!liked } : d))));
-    api("crave/vote", "POST", { dish_id: dish.dish_id, liked }).catch((e) => { setDishes(before); fail(e); });
+    const at = dishes!.indexOf(dish), last = liked === false && dishes!.length === 1;
+    if (liked === false) skippedAt.current = at;
+    setDishes((list) => list && (liked !== false ? list.map((d) => (d.dish_id === dish.dish_id ? { ...d, saved: !!liked } : d)) : last ? null : list.filter((d) => d.dish_id !== dish.dish_id)));
+    api("crave/vote", "POST", { dish_id: dish.dish_id, liked })
+      .catch((e) => {
+        fail(e);
+        // undo this vote only: others may have gone through since
+        if (showing.current === show && !last) setDishes((list) => list && (liked === false ? list.toSpliced(at, 0, dish) : list.map((d) => (d.dish_id === dish.dish_id ? { ...d, saved: dish.saved } : d))));
+      })
+      .finally(() => { if (last) setRound((r) => r + 1); });
   };
 
   return (
@@ -37,14 +51,15 @@ export function Crave({ add, open, inCart, fail }: DishActions & { fail: (error:
       <div className="chips" role="group" aria-label="What are you craving?">
         {["", ...CRAVINGS, "Saved"].map((c) => <button key={c} className="chip" aria-pressed={show === c} onClick={() => setShow(c)}>{c || "All"}</button>)}
       </div>
-      {!dishes && <p className="crave-empty" role="status">Loading</p>}
+      {failed && <div className="crave-empty"><p>Could not load dishes.</p><button className="btn" onClick={() => setRound(round + 1)}>Try again</button></div>}
+      {!dishes && !failed && <p className="crave-empty" role="status">Loading</p>}
       {dishes?.length === 0 && <p className="crave-empty">{show === "Saved" ? "Nothing saved that you can order now. Tap the heart on a dish to keep it here." : "No open restaurant has this for your rules right now. Try another craving."}</p>}
       {!!dishes?.length && (
-        <ul className="reel" key={show} tabIndex={0} aria-label={`${dishes.length} dishes, scroll for the next`}>
+        <ul className="reel" ref={reel} key={show} tabIndex={0} aria-label={`${dishes.length} dishes, scroll for the next`}>
           {dishes.map((d, i) => {
             const count = inCart(d.dish_id);
             return (
-              <li key={d.dish_id} className={`crave-dish ${FIELD[d.cuisine] ?? "turmeric"}`}>
+              <li key={d.dish_id} className={`crave-dish ${fieldOf(d.cuisine)}`}>
                 <div className="crave-plate"><Plate name={d.name} /></div>
                 <div className="crave-info">
                   <p className="crave-kind"><DietMark type={d.veg_type} jain={d.jain_friendly} /><span>{d.cuisine}, {i + 1} of {dishes.length}</span></p>

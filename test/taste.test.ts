@@ -145,7 +145,7 @@ test("a group order checks each dish against the person eating it", async () => 
 
   // a friend becomes allergic after adding: their dish now blocks the order, whoever pays
   await kabir.change({ diet: "veg" });
-  await assert.rejects(shop.placeOrder(await host.me(), preview.confirmation_id), code("UNSAFE_DISH"));
+  await assert.rejects(shop.placeOrder(await host.me(), preview.confirmation_id), (e: any) => e.code === "UNSAFE_DISH" && /no longer fits Kabir's own rules/.test(e.message) && !/veg/i.test(e.message), "the host is not told which rule");
   await kabir.change({ diet: "nonveg" });
 
   // a friend's late change voids what the host approved

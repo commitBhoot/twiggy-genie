@@ -6,7 +6,8 @@ import { Crave } from "./Crave.tsx";
 import { Composer, EMPTY, withTranscript, type Draft } from "./Composer.tsx";
 import { Ask, ConnectModal, MetricsModal, ProfileModal, TasteModal, type Question } from "./Dialogs.tsx";
 import { DishModal, type DishActions } from "./DishCard.tsx";
-import { HostGroup } from "./Group.tsx";
+import { Food } from "./Food.tsx";
+import { HostGroup, useGroup } from "./Group.tsx";
 import { Icon } from "./icons.tsx";
 import { plain } from "./logic.ts";
 import { Sidebar } from "./Sidebar.tsx";
@@ -16,12 +17,13 @@ import { useChat } from "./useChat.ts";
 import { useTicket } from "./useTicket.ts";
 
 type View = "profile" | "taste" | "metrics" | "connect" | null;
-const TABS = { genie: "Genie", crave: "Crave", group: "Group" };
+type Tab = keyof typeof TABS;
+const TABS = { food: "Food", genie: "Genie", crave: "Crave", group: "Group" };
 
 export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
-  const [tab, setTab] = useState<keyof typeof TABS>("genie");
+  const [tab, showTab] = useState<Tab>("food");
   const [view, setView] = useState<View>(null);
   const [dishId, setDishId] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -46,8 +48,8 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     setLive(`Heard: ${heard}. Edit it if needed, then send.`);
   }, []));
   // a reply can finish long after it was asked for, so speak with the settings of that moment
-  const latestVoice = useRef(voice);
-  useEffect(() => { latestVoice.current = voice; });
+  const latest = useRef({ voice, tab });
+  useEffect(() => { latest.current = { voice, tab }; });
 
   useEffect(() => {
     api<Suggestions>("recommendations").then(setSuggestions).catch(() => {});
@@ -88,11 +90,23 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
       onTool: ticket.fromTool,
       onDone: (reply, error) => {
         setLive(error || `Genie: ${plain(reply)}`);
-        if (reply && !error && latestVoice.current.voiceReplies) latestVoice.current.speak(reply);
+        if (reply && !error && latest.current.voice.voiceReplies && latest.current.tab === "genie") latest.current.voice.speak(reply);
         ticket.refresh();
       },
     });
   }
+
+  function setTab(next: Tab) {
+    // the buttons that stop the microphone and the voice are on the Genie screen, so neither may outlive it
+    if (next !== "genie") { voice.stop(); voice.stopSpeaking(); }
+    showTab(next);
+  }
+
+  // friends change the host's cart, so the ticket follows on every screen
+  const hosted = useGroup("group");
+  const eating = JSON.stringify(hosted.group?.people);
+  useEffect(() => { if (eating) ticket.refresh(); }, [eating]); // refresh only reads the cart again
+  useEffect(() => { if (hosted.error?.status === 401) reload(); }, [hosted.error]);
 
   const dishActions: DishActions = {
     add: ticket.add,
@@ -112,7 +126,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
         <header className="topbar">
           <button ref={menuButton} className="btn icon-only" aria-label="Open menu" aria-expanded={panel === "menu"} aria-controls="sidebar" onClick={() => setPanel("menu")}><Icon name="menu" /></button>
           <nav className="tabs" aria-label="Screens">
-            {Object.entries(TABS).map(([key, name]) => <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key as keyof typeof TABS)}>{name}</button>)}
+            {Object.entries(TABS).map(([key, name]) => <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key as Tab)}>{name}</button>)}
           </nav>
         </header>
         <main>
@@ -123,8 +137,9 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
               <Composer draft={draft} setDraft={setDraft} voice={voice} busy={chat.busy} awaiting={!!ticket.approval} onSend={send} />
             </>
           )}
-          {tab === "crave" && <Crave {...dishActions} fail={fail} />}
-          {tab === "group" && <HostGroup empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
+          {tab === "food" && <Food {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
+          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} />}
+          {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>
 

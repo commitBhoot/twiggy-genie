@@ -1,6 +1,7 @@
 // Checks a running app the way the graders will: only through its public endpoints.
 // node scripts/check.ts [baseUrl[,baseUrl]] [crowd sizes, e.g. 10,50,100]
 // CHECK_OPEN is how many requests may be open at once (default 1000). Everyone still starts together; the rest queue, as at a load balancer.
+// CHECK_THINK is how many seconds a person pauses, on average, before each step (default 0: no human does this, it is the worst case).
 // Two URLs send each person's requests to alternating servers, the way a serverless host does.
 import { readFileSync } from "node:fs";
 
@@ -10,12 +11,18 @@ const base = () => bases.split(",")[requests++ % bases.split(",").length];
 // one computer cannot hold 100,000 connections to itself: it has about 16,000 ports
 let free = Number(process.env.CHECK_OPEN || 1000);
 const queue: (() => void)[] = [];
+const think = 1000 * Number(process.env.CHECK_THINK || 0);
+const pause = () => think && new Promise((go) => setTimeout(go, 2 * think * Math.random()));
+let answers: number[] = [];
 async function send(path: string, init: RequestInit) {
   if (free > 0) free--;
   else await new Promise<void>((go) => queue.push(go));
   try {
+    const sent = performance.now();
     const response = await fetch(`${base()}${path}`, init);
-    return new Response(await response.text(), { status: response.status });
+    const text = await response.text();
+    answers.push(performance.now() - sent);
+    return new Response(text, { status: response.status });
   } finally {
     const next = queue.shift();
     if (next) next(); else free++;
@@ -192,19 +199,25 @@ console.log(`\n${tasks.length - failed}/${tasks.length} trap tasks passed\n`);
 
 // Everyone orders at once, and everyone double-clicks "place". Each person must end up with exactly their own order.
 const popular = dishes.filter((d) => d.r.city === "Bengaluru" && d.r.is_open && d.veg_type === "veg");
-console.log("| People at once | Correct | Errors | Median full order | Slowest 5% | Orders a second |\n|---|---|---|---|---|---|");
+console.log("| People at once | Correct | Errors | Full order, median | p95 | p99 | Orders a second | Requests a second | One request, median | p95 | p99 |\n|---|---|---|---|---|---|---|---|---|---|---|");
 for (const size of sizes.split(",").map(Number)) {
   const errors = new Map<string, number>();
   const times: number[] = [];
   const began = Date.now();
+  answers = [];
   await Promise.all(Array.from({ length: size }, async (_, i) => {
     const started = Date.now();
     try {
+      await pause();
       const u = await user({});
       const dish_id = popular[i % popular.length].id;
+      await pause();
       await u.call("search_restaurants", { max_price: 400 });
+      await pause();
       await u.call("add_to_cart", { dish_id, quantity: 1 + (i % 3) });
+      await pause();
       const { confirmation_id } = await u.call("preview_order");
+      await pause();
       await Promise.all([u.call("place_order", { confirmation_id }), u.call("place_order", { confirmation_id })]);
       const orders = await u.orders();
       must(orders.length === 1, `${orders.length} orders after a double click`);
@@ -215,10 +228,11 @@ for (const size of sizes.split(",").map(Number)) {
       errors.set(message, (errors.get(message) ?? 0) + 1);
     }
   }));
-  times.sort((a, b) => a - b);
-  const at = (p: number) => (times.length ? `${(times[Math.min(times.length - 1, Math.floor(times.length * p))] / 1000).toFixed(1)} s` : "-");
+  const at = (list: number[], p: number) => list.sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))] ?? 0;
+  const order = [0.5, 0.95, 0.99].map((p) => `${(at(times, p) / 1000).toFixed(1)} s`), one = [0.5, 0.95, 0.99].map((p) => `${Math.round(at(answers, p))} ms`);
+  const rate = (n: number) => Math.round((1000 * n) / (Date.now() - began));
   const problems = [...errors].map(([m, n]) => `${n}× ${m}`).join("; ") || "none";
   if (errors.size) failed++;
-  console.log(`| ${size} | ${times.length} | ${problems} | ${at(0.5)} | ${at(0.95)} | ${Math.round((1000 * times.length) / (Date.now() - began))} |`);
+  console.log(`| ${size} | ${times.length} | ${problems} | ${order.join(" | ")} | ${rate(times.length)} | ${rate(answers.length)} | ${one.join(" | ")} |`);
 }
 process.exitCode = failed ? 1 : 0;

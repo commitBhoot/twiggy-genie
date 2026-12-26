@@ -202,14 +202,16 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .chip[aria-pressed="true"] { border-color: var(--green); background: var(--green); color: var(--on-green); }
 .crave-empty { margin: auto; max-width: 40ch; padding: 24px; text-align: center; }
 .reel { flex: 1; min-height: 0; overflow-y: auto; scroll-snap-type: y mandatory; }
-.reel:focus-visible { outline-offset: -2px; }
-.crave-dish { container-type: size; display: flex; flex-direction: column; height: 100%; min-height: 480px; scroll-snap-align: start; scroll-snap-stop: always; --focus: currentColor; }
+/* drawn on each dish in its own ink, since no one colour shows on all four fields */
+.reel:focus-visible { outline: none; }
+.reel:focus-visible .crave-dish { outline: 2px solid currentColor; outline-offset: -6px; }
+.crave-dish { display: flex; flex-direction: column; height: 100%; min-height: 480px; scroll-snap-align: start; scroll-snap-stop: always; --focus: currentColor; }
 .turmeric { background: #e7a726; color: #2b1d05; --strong: #2b1d05; --on-strong: #fff7e3; --soft: #f7cf77; }
 .chutney { background: #33582f; color: #f7f5e6; --strong: #f7f5e6; --on-strong: #22391f; --soft: #4a7344; }
 .beet { background: #7a2743; color: #fbeef0; --strong: #fbeef0; --on-strong: #4d142a; --soft: #96415e; }
 .tamarind { background: #6a3420; color: #fbf0e4; --strong: #fbf0e4; --on-strong: #45200f; --soft: #854c36; }
-.crave-plate { display: grid; flex: 1; place-items: center; min-height: 0; padding: 16px; }
-.crave-plate .plate { width: min(88cqw, 100cqh - 304px, 460px); }
+.crave-plate { container-type: size; display: grid; flex: 1; place-items: center; min-height: 0; margin: 16px; }
+.crave-plate .plate { width: min(100cqw, 100cqh, 460px); }
 .crave-info { display: grid; gap: 4px; width: min(100%, 560px); margin: 0 auto; padding: 0 24px 24px; font-size: 16px; line-height: 24px; }
 .crave-kind { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .crave-kind .diet, .crave-kind .diet svg { color: inherit; }
@@ -220,6 +222,34 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .crave-actions .btn { flex: none; width: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 12px; background: var(--soft); }
 .crave-actions .crave-add { flex: 1; background: var(--strong); color: var(--on-strong); font-size: 17px; }
 .crave-actions [aria-pressed="true"] .icon { fill: currentColor; }
+
+/* Storefront */
+.food { display: grid; grid-auto-rows: max-content; gap: 16px; align-content: start; flex: 1; width: 100%; max-width: 1120px; min-height: 0; margin: 0 auto; padding: 32px 24px; overflow-y: auto; }
+.food h2 { font: 500 40px/44px var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+.food h2:focus { outline: none; }
+.food > h3 { margin-top: 8px; font-size: 18px; line-height: 24px; font-weight: 500; }
+.food .lede { margin-top: 4px; color: var(--ink-2); }
+.food .chips { justify-content: flex-start; padding: 0; }
+.food-search { position: relative; }
+.food-search > .icon { position: absolute; top: 18px; left: 16px; color: var(--ink-2); pointer-events: none; }
+.food-search input { width: 100%; min-height: 56px; padding: 0 16px 0 48px; border-radius: 12px; font-size: 17px; }
+.food-search input:not(:placeholder-shown) { padding-right: 124px; }
+.food-search .btn { position: absolute; top: 8px; right: 8px; min-height: 40px; }
+.cuisines { display: flex; gap: 8px; margin: 0 -8px; overflow-x: auto; scrollbar-width: none; }
+.cuisines li { flex: 1 0 88px; }
+.cuisines button { display: grid; justify-items: center; gap: 8px; width: 100%; padding: 8px 4px; border: 0; border-radius: 12px; background: none; font-size: 14px; line-height: 20px; transition: background-color 150ms var(--ease); }
+.cuisines button:hover, .cuisines [aria-pressed="true"] { background: var(--raised); }
+.cuisines [aria-pressed="true"] { font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.cuisines .plate { width: 72px; }
+.places { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 24px 16px; }
+.places button { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; border-radius: 12px; background: none; text-align: left; }
+.place-top { display: flex; justify-content: center; height: 144px; margin-bottom: 4px; overflow: hidden; border-radius: 12px; }
+.place-top .plate { flex: none; width: 208px; margin-top: 12px; }
+.places button:hover b { text-decoration: underline; text-underline-offset: 4px; }
+.place-name { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.place-name b { font: 500 20px/24px var(--serif); }
+.place-name .num { flex: none; font-size: 14px; }
+.back { justify-self: start; margin-left: -12px; }
 
 /* Group order */
 .group { display: grid; gap: 16px; align-content: start; flex: 1; width: 100%; max-width: 640px; min-height: 0; margin: 0 auto; padding: 32px 24px; overflow-y: auto; }
@@ -353,7 +383,7 @@ dialog[open] { animation: rise 200ms var(--ease); }
 .facts-table dt { color: var(--ink-2); }
 .alternatives li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 .alternatives .meta { display: flex; flex-wrap: wrap; gap: 0 12px; }
-.toast { position: fixed; z-index: 30; top: 16px; left: 50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 4px 4px 4px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); transform: translateX(-50%); }
+.toast { position: fixed; z-index: 30; top: 64px; left: 50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 4px 4px 4px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); transform: translateX(-50%); }
 .toast > .icon { color: var(--green); }
 .toast.bad { border-color: var(--bad); }
 .toast.bad > .icon { color: var(--bad); }
@@ -428,7 +458,11 @@ dialog[open] { animation: rise 200ms var(--ease); }
   .chips { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
   .crave-info { padding: 0 20px 20px; }
   .crave-info h3 { font-size: 40px; line-height: 40px; }
-  .group { padding: 24px 16px; }
+  .group, .food { padding: 24px 16px; }
+  .food h2 { font-size: 32px; line-height: 36px; }
+  .food .chips { margin: 0 -16px; padding: 0 16px; }
+  .tabs { gap: 0; padding-right: 0; }
+  .tabs button { padding: 0 12px; }
   .group h1, .group h2 { font-size: 32px; line-height: 36px; }
   .group-menu li { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; }
   .auth { grid-template-columns: minmax(0, 1fr); }

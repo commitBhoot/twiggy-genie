@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api.ts";
 import type { Question } from "./Dialogs.tsx";
-import { DietMark, Icon } from "./icons.tsx";
-import { allergenLine, rupees, STATUS_NAMES } from "./logic.ts";
-import { Plate } from "./Plate.tsx";
+import { Icon } from "./icons.tsx";
+import { rupees, STATUS_NAMES } from "./logic.ts";
+import { MenuRow } from "./MenuRow.tsx";
 import type { Group } from "./types.ts";
 
 const REFRESH_MS = 4000;
@@ -26,29 +26,39 @@ function People({ group }: { group: Group }) {
   );
 }
 
-/** Loads a group and keeps it fresh while it is on screen. */
-function useGroup(path: string | null) {
-  const [group, setGroup] = useState<Group | null>();
+/** Loads a group, then keeps it fresh for as long as there is one. */
+export function useGroup(path: string | null) {
+  const [group, show] = useState<Group | null>();
   const [error, setError] = useState<ApiError | null>(null);
-  const load = useCallback(() => path && api<Group | null>(path).then((g) => { setGroup(g); setError(null); }, setError), [path]);
+  const changes = useRef(0);
+  const setGroup = useCallback((g: Group | null) => { changes.current++; show(g); setError(null); }, []);
+  const load = useCallback(() => {
+    if (!path) return;
+    const before = changes.current;
+    // an answer asked for before a change is already out of date
+    api<Group | null>(path).then((g) => { if (before === changes.current) setGroup(g); }, setError);
+  }, [path, setGroup]);
+  useEffect(() => { load(); }, [load]);
+  const open = !!group;
   useEffect(() => {
-    load();
+    if (!open) return;
     const timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [load]);
-  return { group, setGroup, error };
+  }, [open, load]);
+  return { group, setGroup, error, load };
 }
 
 /** The host's screen. Approval stays on the ticket, the same as for any order. */
-export function HostGroup({ empty, onChange, onReview, fail, tell, ask }: {
-  empty: boolean; onChange: () => void; onReview: () => void; fail: (error: unknown) => void; tell: (text: string) => void; ask: (question: Question) => void;
+export function HostGroup({ hosted: { group, setGroup, error, load }, empty, friendsFood, onChange, onReview, fail, tell, ask }: {
+  hosted: ReturnType<typeof useGroup>; empty: boolean; friendsFood: boolean; onChange: () => void; onReview: () => void; fail: (error: unknown) => void; tell: (text: string) => void; ask: (question: Question) => void;
 }) {
-  const { group, setGroup } = useGroup("group");
   const [busy, setBusy] = useState(false);
-  // friends change the host's cart, so the ticket has to follow
-  const shape = JSON.stringify(group?.people);
-  useEffect(() => { if (shape) onChange(); }, [shape]); // onChange only reads the cart again
+  const end = (title: string, body: string) => ask({
+    title, body, yes: friendsFood ? "Remove their dishes" : "End group order", no: "Keep it",
+    run: () => { api("group", "DELETE").then(() => { setGroup(null); onChange(); }, fail); },
+  });
 
+  if (group === undefined && error) return <section className="group"><p role="alert">{error.message}</p><button className="btn" onClick={load}>Try again</button></section>;
   if (group === undefined) return <section className="group"><p role="status">Loading</p></section>;
   if (!group) {
     return (
@@ -60,6 +70,12 @@ export function HostGroup({ empty, onChange, onReview, fail, tell, ask }: {
           setBusy(true);
           api<Group>("group", "POST").then(setGroup, fail).finally(() => setBusy(false));
         }}>Start a group order</button>
+        {friendsFood && (
+          <>
+            <p>The last link has ended, but your friends’ dishes are still on your ticket. Start again to give them a new link.</p>
+            <button className="btn" onClick={() => end("Remove your friends’ dishes?", "Only your own dishes stay on the ticket.")}>Remove friends’ dishes</button>
+          </>
+        )}
       </section>
     );
   }
@@ -75,10 +91,7 @@ export function HostGroup({ empty, onChange, onReview, fail, tell, ask }: {
       <People group={group} />
       <button className="btn primary wide" disabled={!group.total} onClick={onReview}>Review group order</button>
       <p className="meta">Only you can approve it. Friends see their own share.</p>
-      <button className="btn quiet" onClick={() => ask({
-        title: "End the group order?", body: "Your friends’ dishes come off the ticket and the link stops working.", yes: "End group order", no: "Keep it open",
-        run: () => { api("group", "DELETE").then(() => { setGroup(null); onChange(); }, fail); },
-      })}>End group order</button>
+      <button className="btn quiet" onClick={() => end("End the group order?", "Your friends’ dishes come off the ticket and the link stops working.")}>End group order</button>
     </section>
   );
 }
@@ -114,25 +127,9 @@ export function FriendGroup({ id }: { id: string }) {
           <h2>Pick your food</h2>
           <p className="meta">{group.hidden_for_you > 0 ? `${group.hidden_for_you} dishes are hidden because they do not fit your diet or allergies. ` : ""}{group.host} approves and pays, then you settle up.</p>
           <ul className="group-menu">
-            {group.menu.map((d) => {
-              const n = have(d.dish_id);
-              return (
-                <li key={d.dish_id}>
-                  <Plate name={d.name} />
-                  <div><h3>{d.name}</h3><p className="meta"><DietMark type={d.veg_type} jain={d.jain_friendly} /></p><p className="meta">{allergenLine(d.allergens)}</p></div>
-                  <div className="pick">
-                    <span className="num">{rupees(d.price)}</span>
-                    {n === 0 ? <button className="btn" aria-label={`Add ${d.name}`} aria-disabled={saving} onClick={() => !saving && set(d.dish_id, 1)}>Add</button> : (
-                      <div className="stepper" role="group" aria-label={`Quantity of ${d.name}: ${n}`}>
-                        <button aria-label={`One less ${d.name}`} aria-disabled={saving} onClick={() => !saving && set(d.dish_id, n - 1)}><Icon name="minus" /></button>
-                        <span className="num">{n}</span>
-                        <button aria-label={`One more ${d.name}`} aria-disabled={saving} onClick={() => !saving && set(d.dish_id, n + 1)}><Icon name="plus" /></button>
-                      </div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
+            {group.menu.map((d) => (
+              <MenuRow key={d.dish_id} dish={d} count={have(d.dish_id)} busy={saving} change={(by) => set(d.dish_id, have(d.dish_id) + by)} />
+            ))}
           </ul>
         </>
       )}

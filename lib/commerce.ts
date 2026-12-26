@@ -229,7 +229,11 @@ async function checkedCart(user: User, extra: string[]) {
   for (const line of lines) {
     const own = line.eater_id === user.id;
     const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: line.eater_diet, allergens: line.eater_allergens }, line.eater_avoid);
-    if (reason) throw new AppError(`Cannot order: ${line.name}${own ? "" : ` for ${line.eater_name}`} ${reason}. Remove it first`, 409, "UNSAFE_DISH");
+    if (reason) {
+      // the host must not learn a friend's allergy or diet from a refusal
+      throw new AppError(own ? `Cannot order: ${line.name} ${reason}. Remove it first`
+        : `Cannot order: ${line.name} no longer fits ${line.eater_name}'s own rules. Ask them to change it`, 409, "UNSAFE_DISH");
+    }
   }
   // the same lines that were just checked: a second read could differ, or be empty after a double press
   const cart = await priced(user, lines);

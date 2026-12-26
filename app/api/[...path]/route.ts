@@ -114,7 +114,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
   if (is("POST", "group")) return Response.json(await group.openGroup(user));
   if (is("DELETE", "group")) return Response.json(await group.closeGroup(user));
   if (is("GET", "groups/*")) return Response.json(await group.groupView(user, b, await extra()));
-  if (is("POST", "groups/*/join")) return Response.json(await group.joinGroup(user, b));
+  if (is("POST", "groups/*/join")) return Response.json(await group.joinGroup(user, b, await extra()));
   if (is("POST", "groups/*/dishes")) {
     const change = z.object({ dish_id: z.string(), quantity: z.number().int().min(0).max(50) }).parse(await body());
     return Response.json(await logged("group_add", async () => group.addToGroup(user, b, change, await extra())));

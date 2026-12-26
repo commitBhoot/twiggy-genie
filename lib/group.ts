@@ -44,7 +44,7 @@ async function loadAsMember(user: User, id: string) {
   return found;
 }
 
-export async function joinGroup(user: User, id: string) {
+export async function joinGroup(user: User, id: string, extra: string[] = []) {
   const { group, host } = await load(id);
   if (user.id !== host.id) {
     if (group.order_id) throw new AppError("This group order has already been placed", 409, "GROUP_CLOSED");
@@ -52,7 +52,7 @@ export async function joinGroup(user: User, id: string) {
     if (n >= MAX_FRIENDS) throw new AppError(`A group order can have ${MAX_FRIENDS} friends`, 409, "GROUP_FULL");
     await q("insert into group_members values($1,$2) on conflict do nothing", [id, user.id]);
   }
-  return groupView(user, id);
+  return groupView(user, id, extra);
 }
 
 /** The friend's own diet and allergies, delivered to the host's address. */

@@ -135,3 +135,10 @@ export const Plate = ({ name }: { name: string }) => (
     {PLATES[name.replace(/ \(.*$/, "")]?.()}
   </svg>
 );
+
+/** The colour behind a plate, by cuisine. */
+const FIELD: Record<string, string> = {
+  "South Indian": "turmeric", Seafood: "turmeric", "Street Food": "chutney", Healthy: "chutney",
+  "North Indian": "beet", Desserts: "beet", Chinese: "tamarind", Biryani: "tamarind",
+};
+export const fieldOf = (cuisine: string) => FIELD[cuisine] ?? "turmeric";
