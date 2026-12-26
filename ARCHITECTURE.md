@@ -39,7 +39,8 @@ Above ₹2,000 each way needs two steps, and the first `place_order` call is alw
 
 `lib/taste.ts` starts from the dishes `search()` already allows, so every safety rule has run before anything is ranked. It then scores
 them by the user's own past orders, time of day, weather, what is popular on Twiggy in that city (hidden below 5 people) and
-a small nudge from the demand model in `lib/demand.ts`. The model is trained offline in Python and scored here from JSON.
+a small nudge from the demand model. The Smart value pick also uses the fair price model. Both are trained offline in `ml/` and scored
+in `lib/demand.ts` from JSON.
 
 ## Ask or act
 

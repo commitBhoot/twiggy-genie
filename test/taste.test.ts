@@ -10,7 +10,7 @@ const { createUser, createToken, userByToken, updateProfile } = await import("..
 const shop = await import("../lib/commerce.ts");
 const group = await import("../lib/group.ts");
 const taste = await import("../lib/taste.ts");
-const { busyChance, demandModel } = await import("../lib/demand.ts");
+const { busyChance, demandModel, fairPrice, priceModel } = await import("../lib/demand.ts");
 const { baseName } = await import("../lib/rank.ts");
 const { q } = await import("../lib/db.ts");
 
@@ -223,4 +223,16 @@ test("demand nudges but cannot outweigh what someone actually orders", async () 
     "select d.*, r.cuisine from dishes d join restaurants r on r.id=d.restaurant_id where r.city='Chennai' and r.is_open and r.cuisine = any($1) and d.veg_type='veg' order by d.id limit 1", [cuisine]);
   for (let i = 1; i <= 4; i++) await ordered(p, dish, i);
   assert.equal((await taste.recommend(await p.me(), {}, [], NOW)).picks[0].cuisine, dish.cuisine);
+});
+
+test("the fair price matches Python, and the value pick is not dearer than its fair price", async () => {
+  for (const c of priceModel().checks) assert.ok(Math.abs(fairPrice(c.dish, c.city, c.price_band)! / c.fair - 1) < 0.001, `${c.dish} ${c.city}`);
+  assert.equal(fairPrice("Sushi", "Pune", 1), null);
+  for (const city of ["Pune", "Mumbai", "Delhi"]) {
+    const p = await person({ city, budget: 500 });
+    const pick = (await taste.recommend(await p.me(), {}, [], NOW)).picks.find((x) => x.kind === "Smart value pick")!;
+    const [{ price_band }] = await q("select price_band from restaurants where id=$1", [pick.restaurant_id]);
+    assert.ok(pick.price <= fairPrice(baseName(pick.name), city, price_band)!, `${pick.name} ₹${pick.price}`);
+    assert.ok(!("fair" in pick));
+  }
 });

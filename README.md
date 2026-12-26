@@ -121,6 +121,18 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 
 The ranking was tuned on these same cases, and the Hindi list only covers words we thought of, so real requests will score lower.
 
+### Fair price model
+
+`ml/price.py` learns what each dish usually costs from the contest's own 3,000 dishes: which dish, which city and the restaurant's price band. Five-fold test on restaurants the model has not seen:
+
+| Model | Average error | R² |
+|---|---|---|
+| Usual price of the dish | ₹51.1 | 0.681 |
+| LightGBM | ₹44.0 | 0.783 |
+| Log-linear (used) | **₹40.6** | **0.819** |
+
+31% of dishes cost at least 15% less than their fair price. The Smart value pick favours those and says how much less, such as "About ₹44 less than usual for this dish here". We tried the same for ratings and cooking times, but no model beat guessing the average, so the app does not predict them.
+
 ### Demand model
 
 `ml/train.py` trains a small LightGBM model on the [Swiggy Restaurants dataset](https://www.kaggle.com/datasets/abhijitdahatonde/swiggy-restuarant-dataset) (Kaggle, listed as CC0; 8,673 restaurants after removing duplicates). It predicts whether a restaurant has at least 100 ratings, as a stand-in for being busy, from its city, cuisines and price rank. Five-fold test, with a chain's branches never split between training and testing:
@@ -136,7 +148,7 @@ This is a weak signal, and LightGBM barely beats logistic regression. So it only
 
 We also looked at a 50,000-order dataset and left it out: cuisine there has no link to city, time of day or weather, which suggests the orders were generated at random.
 
-To retrain: `pip install -r ml/requirements.txt`, then `python ml/train.py path/to/swiggy.csv`. The app reads `data/demand-model.json` and does not need Python.
+To retrain: `pip install -r ml/requirements.txt`, then `python ml/price.py` and `python ml/train.py path/to/swiggy.csv`. The app reads the two model files in `data/` and does not need Python.
 
 ### Trap tasks and many people at once
 

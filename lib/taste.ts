@@ -3,7 +3,7 @@
 import type { User } from "./auth.ts";
 import { charges, CUISINES, search } from "./commerce.ts";
 import { q } from "./db.ts";
-import { busyChance } from "./demand.ts";
+import { busyChance, fairPrice } from "./demand.ts";
 import { baseName } from "./rank.ts";
 
 export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", "Light", "Filling", "Street food", "Something new"] as const;
@@ -113,7 +113,7 @@ function cityWeather(user: User): Promise<Weather | null> {
   return weather;
 }
 
-type Offer = Awaited<ReturnType<typeof search>>["results"][number]["dishes"][number] & { restaurant_id: string; restaurant_name: string; cuisine: string };
+type Offer = Awaited<ReturnType<typeof search>>["results"][number]["dishes"][number] & { restaurant_id: string; restaurant_name: string; cuisine: string; fair: number | null };
 
 /** A small daily shuffle, the same all day for one user, so tomorrow's picks differ without looking random today. */
 function shuffle(seed: string) {
@@ -176,19 +176,24 @@ const FITS: Record<Craving, (d: Offer, taste: Taste) => boolean> = {
  * With one: the best matches for it. Prices include fees, so a pick never goes over the budget it was chosen for.
  */
 export async function recommend(user: User, { craving, max_price }: { craving?: Craving; max_price?: number } = {}, extra: string[] = [], now = new Date()) {
-  const [found, taste, trends, weather] = await Promise.all([
+  const [found, taste, trends, weather, bands] = await Promise.all([
     search(user, { limit: 1000, dishes_each: 1000 }, extra), tasteProfile(user, now), cityTrends(user.city, now), cityWeather(user),
+    q<{ id: string; price_band: number }>("select id, price_band from restaurants where city=$1", [user.city]),
   ]);
   const slot = slotAt(now);
   const payable = (d: Offer) => { const c = charges(d.price); return d.price + c.delivery_fee + c.packaging_fee + c.taxes; };
   const popular = new Map(trends.dishes.map((d) => [d.name, d.people]));
   const day = new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
-  const offers: Offer[] = found.results.flatMap((r) => r.dishes.map((d) => ({ ...d, restaurant_id: r.restaurant_id, restaurant_name: r.name, cuisine: r.cuisine })));
+  const band = new Map(bands.map((r) => [r.id, r.price_band]));
+  const offers: Offer[] = found.results.flatMap((r) => r.dishes.map((d) => ({ ...d, restaurant_id: r.restaurant_id, restaurant_name: r.name, cuisine: r.cuisine, fair: fairPrice(baseName(d.name), user.city, band.get(r.restaurant_id)!) })));
   const demand = cityDemand(user.city, offers.map((d) => d.price));
   const judged = offers.filter((d) => max_price === undefined || payable(d) <= max_price)
     .map((d) => judge(d, user, taste, slot, weather, popular, demand, day)).sort((a, b) => b.score - a.score);
   type Judged = (typeof judged)[number];
-  const show = (kind: string, j: Judged, reasons = j.reasons) => ({ kind, ...j.d, reasons: reasons.slice(0, 3) });
+  const show = (kind: string, j: Judged, reasons = j.reasons) => {
+    const { fair: _, ...dish } = j.d;
+    return { kind, ...dish, reasons: reasons.slice(0, 3) };
+  };
   // one size of each dish is enough
   const distinct = (list: Judged[]) => list.filter((j, i) => list.findIndex((other) => other.name === j.name) === i);
 
@@ -206,8 +211,12 @@ export async function recommend(user: User, { craving, max_price }: { craving?: 
   const fresh = pool.filter((j) => free(j) && !j.known).sort((a, b) => b.similar.length - a.similar.length || b.quality + b.score / 4 - a.quality - a.score / 4)
     .find((j) => j.d.cuisine !== picks[0]?.cuisine);
   add("Discovery pick", fresh, fresh && [taste.orders ? "You have not tried this here" : "A different cuisine", ...(fresh.similar.length ? [`${fresh.similar[0][0].toUpperCase()}${fresh.similar[0].slice(1)}, like ${taste.favourites[0]}`] : []), `Rated ${fresh.d.rating}`]);
-  const value = affordable.filter((j) => free(j) && tags(j.name).includes("filling")).sort((a, b) => b.quality - payable(b.d) / budget - a.quality + payable(a.d) / budget)[0];
-  add("Smart value pick", value, value && [`₹${payable(value.d)} in all, within ₹${budget}`, "Filling", `Rated ${value.d.rating}`]);
+  // good value is a price below what this dish usually costs here, not just a cheap dish
+  const worth = (j: Judged) => j.quality - payable(j.d) / budget + (j.d.fair ? (j.d.fair - j.d.price) / j.d.fair : 0);
+  const value = affordable.filter((j) => free(j) && tags(j.name).includes("filling"))
+    .sort((a, b) => worth(b) - worth(a))[0];
+  const saving = value ? Math.round((value.d.fair ?? 0) - value.d.price) : 0;
+  add("Smart value pick", value, value && [`₹${payable(value.d)} in all, within ₹${budget}`, saving >= 0.1 * value.d.price ? `About ₹${saving} less than usual for this dish here` : "Filling", `Rated ${value.d.rating}`]);
   const specials = distinct([...new Set(offers.map((d) => d.cuisine))].flatMap((cuisine) => judged.filter((j) => j.d.cuisine === cuisine).sort((a, b) => b.quality - a.quality)[0] ?? []))
     .map((j) => show(j.d.cuisine, j, [`Best rated and quickest ${j.d.cuisine} dish near you now`]));
   return { title: `${slot.name} in ${user.city}`, ...context, picks, specials };
