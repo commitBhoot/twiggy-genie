@@ -357,8 +357,12 @@ test("parallel place_order calls with one id create exactly one order", async ()
   const results = await Promise.all(Array.from({ length: 6 }, () => p.call("place_order", { confirmation_id: p.id })));
   assert.equal(results.filter((r) => !r.error).length, 1);
   assert.equal((await p.orders()).length, 1);
+  // a client that never got the first reply learns which order it made, and still cannot make another
+  const [order] = await p.orders();
+  assert.match((await p.call("place_order", { confirmation_id: p.id })).error, new RegExp(`${order.order_id}.*ALREADY_PLACED`));
   await p.call("add_to_cart", { dish_id: K.plain });
-  assert.match((await p.call("place_order", { confirmation_id: p.id })).error, /BAD_CONFIRMATION/, "spent, even with the same cart again");
+  assert.match((await p.call("place_order", { confirmation_id: p.id })).error, /ALREADY_PLACED/, "spent, even with the same cart again");
+  assert.equal((await p.orders()).length, 1);
 });
 
 test("an expired id places nothing and takes no first approval", async () => {

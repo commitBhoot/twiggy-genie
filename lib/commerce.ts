@@ -293,7 +293,20 @@ export async function recordFirstApproval(user: User, confirmationId: string) {
   await q(`update confirmations set approvals = 1 where ${LIVE}`, [confirmationId, user.id, user.session]);
 }
 
+const orderFrom = async (user: User, confirmationId: string): Promise<string | undefined> =>
+  (await q("select id from orders where confirmation_id=$1 and user_id=$2", [confirmationId, user.id]))[0]?.id;
+
 export async function placeOrder(user: User, confirmationId: string, secondApproval = false, extra: string[] = []) {
+  try {
+    return await placeOnce(user, confirmationId, secondApproval, extra);
+  } catch (error) {
+    // the reply to the first call may have been lost, so a retry must learn that its order exists
+    const id = await orderFrom(user, confirmationId);
+    throw id ? new AppError(`Already placed: this approval became order ${id}. Use track_order, and do not order again`, 409, "ALREADY_PLACED") : error;
+  }
+}
+
+async function placeOnce(user: User, confirmationId: string, secondApproval: boolean, extra: string[]) {
   const { cart, hash } = await checkedCart(user, extra);
   const invalid = () => new AppError(
     "Confirmation id is invalid, expired, already used, or the cart changed. Call preview_order again and re-confirm with the user", 409, "BAD_CONFIRMATION");
@@ -327,6 +340,7 @@ export async function approveOrder(user: User, confirmationId: string, step: num
     return { status: "ORDER_PLACED", order: await placeOrder(user, confirmationId, step === 2, extra) };
   } catch (error) {
     if (step === 1 && error instanceof AppError && error.code === "SECOND_APPROVAL_REQUIRED") return { status: "AWAITING_SECOND_APPROVAL" };
+    if (error instanceof AppError && error.code === "ALREADY_PLACED") return { status: "ORDER_PLACED", order: await trackOrder(user, (await orderFrom(user, confirmationId))!) };
     throw error;
   }
 }
