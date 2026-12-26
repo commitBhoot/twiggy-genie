@@ -146,13 +146,14 @@ Two production servers sharing one Postgres, all on one laptop:
 
 | People at once | Correct | Median full order |
 |---|---|---|
-| 10 | 10 | 0.4 s |
-| 50 | 50 | 1.9 s |
-| 100 | 100 | 3.5 s |
-| 200 | 200 | 6.6 s |
-| 500 | 491 (9 connections failed to open) | 16.2 s |
-| 1000 | 1000 | 34.9 s |
+| 10 | 10 | 0.3 s |
+| 50 | 50 | 1.7 s |
+| 100 | 100 | 3.4 s |
+| 200 | 200 | 6.4 s |
+| 500 | 500 | 16.6 s |
 
-No one got a double order or someone else's order. These numbers cover ordering over MCP, not chat, and have not been repeated on Vercel and Neon.
+An earlier run failed 12 of 50 people: pressing "place" twice could crash on a cart the first press had just emptied. The cart is now read once per check. No order was wrong or doubled.
+
+These numbers cover ordering over MCP, not chat, and have not been repeated on Vercel and Neon.
 
 Baseline: a fake model that only asks a question passes 6 of the first 14 intents, so read task success against that.

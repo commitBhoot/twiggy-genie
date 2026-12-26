@@ -7,7 +7,7 @@ process.env.PGLITE_DIR = "memory://";
 process.env.DATABASE_URL = "";
 const { createUser, createToken, userByToken } = await import("../lib/auth.ts");
 const { buildServer } = await import("../lib/mcp.ts");
-const { statusAt } = await import("../lib/commerce.ts");
+const { addToCart, clearCart, previewOrder, statusAt } = await import("../lib/commerce.ts");
 const { blockReason, statedAllergens, isYes } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
 
@@ -164,4 +164,13 @@ test("a stated spending limit is read, a time limit is not", async () => {
   assert.equal(statedCap("order something spicy under ₹300 that arrives in 30 minutes"), 300);
   assert.equal(statedCap("a dessert under 150"), 150);
   assert.equal(statedCap("within 30 minutes please"), null);
+});
+
+test("a cart emptied while it is being checked gives a clear answer, not a crash", async () => {
+  const { user } = await connect({ diet: "veg", city: "Bengaluru" });
+  const dish = await dishWhere("d.veg_type='veg' and r.is_open and r.city='Bengaluru'");
+  await addToCart(user, { dish_id: dish.id });
+  const [preview] = await Promise.allSettled([previewOrder(user), clearCart(user)]);
+  if (preview.status === "rejected") assert.equal(preview.reason.code, "EMPTY_CART");
+  else assert.equal(preview.value.total, dish.price);
 });

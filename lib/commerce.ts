@@ -163,8 +163,9 @@ export const charges = (subtotal: number) => ({
   taxes: Math.round((subtotal * Number(process.env.TAX_PERCENT || 0)) / 100),
 });
 
-export async function viewCart(user: User) {
-  const lines = await cartLines(user.id);
+export const viewCart = async (user: User) => priced(user, await cartLines(user.id));
+
+async function priced(user: User, lines: Line[]) {
   const [r] = lines.length ? await q<Restaurant>(`select ${R} from restaurants where id=$1`, [lines[0].restaurant_id]) : [];
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const fees = lines.length ? charges(subtotal) : { delivery_fee: 0, packaging_fee: 0, taxes: 0 };
@@ -230,7 +231,8 @@ async function checkedCart(user: User, extra: string[]) {
     const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: line.eater_diet, allergens: line.eater_allergens }, line.eater_avoid);
     if (reason) throw new AppError(`Cannot order: ${line.name}${own ? "" : ` for ${line.eater_name}`} ${reason}. Remove it first`, 409, "UNSAFE_DISH");
   }
-  const cart = await viewCart(user);
+  // the same lines that were just checked: a second read could differ, or be empty after a double press
+  const cart = await priced(user, lines);
   if (!cart.restaurant!.is_open) throw new AppError(`${cart.restaurant!.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
   const [at] = await q("select city from restaurants where id=$1", [lines[0].restaurant_id]);
   if (at.city !== user.city) throw new AppError(`${cart.restaurant!.name} is in ${at.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
