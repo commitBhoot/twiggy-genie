@@ -173,21 +173,23 @@ Four production servers and one Postgres, all on one laptop (i5-11260H, 16 GB). 
 
 | People at once | Correct | Full order, median | p95 | p99 | Orders a second | One request, p95 |
 |---|---|---|---|---|---|---|
-| 500 | 500 | 3.7 s | 3.8 s | 3.8 s | 131 | 956 ms |
-| 3,000 | 3,000 | 18.3 s | 18.8 s | 18.9 s | 159 | 1.6 s |
-| 10,000 | 10,000 | 56.7 s | 58.6 s | 58.6 s | 170 | 1.7 s |
-| 20,000 | 20,000 | 96.0 s | 99.2 s | 99.4 s | 201 | 2.0 s |
+| 500 | 500 | 2.7 s | 2.8 s | 2.8 s | 177 | 659 ms |
+| 3,000 | 3,000 | 12.1 s | 12.6 s | 12.6 s | 239 | 945 ms |
+| 10,000 | 10,000 | 37.6 s | 39.2 s | 39.3 s | 254 | 823 ms |
+| 20,000 | 20,000 | 77.3 s | 80.5 s | 80.7 s | 247 | 789 ms |
 
 People do not all tap in the same moment. With an average pause of 10 seconds before each step (`CHECK_THINK=10`):
 
 | People ordering | Correct | Requests a second | One request, median | p95 | p99 |
 |---|---|---|---|---|---|
-| 2,000 | 2,000 | 159 | 6 ms | 13 ms | 17 ms |
-| 5,000 | 5,000 | 382 | 6 ms | 16 ms | 26 ms |
-| 10,000 | 10,000 | 731 | 23 ms | 1.5 s | 2.0 s |
+| 2,000 | 2,000 | 160 | 6 ms | 15 ms | 18 ms |
+| 5,000 | 5,000 | 379 | 7 ms | 18 ms | 26 ms |
+| 10,000 | 10,000 | 760 | 19 ms | 100 ms | 191 ms |
+
+At most 1,000 requests are open at a time. Above that the laptop itself gives way: with 3,000 open, about 1 person in 10 had a connection refused by Windows before it reached Twiggy.
 
 `scripts/failures.ts` breaks things on purpose: 20 presses at once, a killed server, cut connections, locked tables, a stopped database, cancel races and forged approvals. All 8 pass: no lost, doubled or unapproved order.
-What this means for size and cost is in [docs/capacity.md](docs/capacity.md).
+What this means for size and cost is in [docs/capacity.md](docs/capacity.md). How it compares with Swiggy, Zomato and DoorDash, and why there is no Redis yet, is in [docs/scaling.md](docs/scaling.md).
 
 An earlier run failed 12 of 50 people: pressing "place" twice could crash on a cart the first press had just emptied. The cart is now read once per check. No order was wrong or doubled.
 

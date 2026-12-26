@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { User } from "./auth.ts";
+import { remember } from "./cache.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { blockReason, HIGH_VALUE, type Dish } from "./guard.ts";
@@ -14,6 +15,18 @@ export type Restaurant = {
 
 // description is deliberately never selected: it holds prompt injections
 const R = "id, name, city, cuisine, lat, lng, rating, open_hours, is_open, price_band";
+
+/**
+ * Every restaurant and dish, kept in memory for browsing, so a change can take this long to show.
+ * The cart, preview and order never use it: they read price, allergens and opening from the database.
+ */
+const catalogue = remember<{ restaurants: Map<string, Restaurant>; dishes: Map<string, Dish[]> }>(() => Number(process.env.CATALOGUE_SECONDS ?? 30));
+const readCatalogue = () => catalogue("all", async () => {
+  const [restaurants, all] = await Promise.all([q<Restaurant>(`select ${R} from restaurants order by id`), q<Dish>("select * from dishes order by id")]);
+  const dishes = new Map<string, Dish[]>(restaurants.map((r) => [r.id, []]));
+  for (const d of all) dishes.get(d.restaurant_id)?.push(d);
+  return { restaurants: new Map(restaurants.map((r) => [r.id, r])), dishes };
+});
 
 export function travelMinutes(user: Pick<User, "lat" | "lng">, r: Pick<Restaurant, "lat" | "lng">) {
   const rad = Math.PI / 180;
@@ -62,15 +75,12 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
   }
   const avoid = [...extra, ...(f.exclude_allergens ?? [])];
   // shortcut: filters ~500 dishes per city in memory; push into SQL if the catalogue grows
-  const restaurants = await q<Restaurant>(`select ${R} from restaurants where city=$1 and is_open`, [user.city]);
-  const dishes = await q<Dish>(
-    "select d.* from dishes d join restaurants r on r.id = d.restaurant_id where r.city=$1 and r.is_open order by d.id",
-    [user.city],
-  );
+  const known = await readCatalogue();
+  const restaurants = [...known.restaurants.values()].filter((r) => r.city === user.city && r.is_open);
   let query = f.query ?? "";
   // names look like "Spice House 64"; the number is the only thing telling branches apart, so it must match exactly
   const branch = /\b[a-z]+ [a-z]+ \d+\b/i.exec(query)?.[0].toLowerCase();
-  const isBranch = branch && (await q<{ name: string }>("select name from restaurants")).some((r) => r.name.replace(/ \d+$/, "").toLowerCase() === branch.replace(/ \d+$/, ""));
+  const isBranch = branch && [...known.restaurants.values()].some((r) => r.name.replace(/ \d+$/, "").toLowerCase() === branch.replace(/ \d+$/, ""));
   if (isBranch) query = query.toLowerCase().replace(branch, " ");
 
   const places = new Map(restaurants
@@ -79,9 +89,8 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
     .map((r) => [r.id, { r, travel: travelMinutes(user, r) }]));
   if (isBranch && !places.size) return { city: user.city, results: [], note: `No open restaurant called "${branch}" in ${user.city}. Tell the user, and offer another one.` };
 
-  const allowed = dishes.flatMap((d) => {
-    const place = places.get(d.restaurant_id);
-    if (!place || blockReason(d, user, avoid)) return [];
+  const allowed = [...places.values()].flatMap((place) => known.dishes.get(place.r.id)!.flatMap((d) => {
+    if (blockReason(d, user, avoid)) return [];
     const eta = d.prep_minutes + place.travel;
     const ok = (!f.veg_only || d.veg_type === "veg")
       && (f.max_price === undefined || d.price <= f.max_price)
@@ -89,7 +98,7 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
       && (f.min_spice === undefined || d.spice_level >= f.min_spice)
       && (f.max_spice === undefined || d.spice_level <= f.max_spice);
     return ok ? [{ d, name: d.name, price: d.price, rating: d.rating, eta, restaurant: place.r.name, cuisine: place.r.cuisine, restaurantRating: place.r.rating }] : [];
-  });
+  }));
   const ranked = rank(allowed, query);
   const exact = ranked.filter((x) => x.exact);
   const shown = exact.length ? exact : ranked.filter((x) => x.relevance > 0);
@@ -108,9 +117,10 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
 }
 
 export async function menu(user: User, restaurantId: string, extra: string[] = []) {
-  const [r] = await q<Restaurant>(`select ${R} from restaurants where id=$1`, [restaurantId]);
+  const known = await readCatalogue();
+  const r = known.restaurants.get(restaurantId);
   if (!r) throw new AppError(`No restaurant ${restaurantId}`, 404, "NOT_FOUND");
-  const all = await q<Dish>("select * from dishes where restaurant_id=$1 order by id", [restaurantId]);
+  const all = known.dishes.get(restaurantId)!;
   const safe = all.filter((d) => !blockReason(d, user, extra));
   const travel = travelMinutes(user, r);
   return {
@@ -150,9 +160,11 @@ export async function dishDetails(user: User, dishId: string, extra: string[] = 
 type Line = Dish & { quantity: number; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[] };
 
 async function cartLines(userId: number) {
+  // "offset 0" makes Postgres look up each dish and person by id. Left to choose, it read all 3,000 dishes, or every user, for one cart
   return q<Line>(`select d.*, c.quantity, c.eater_id, e.name as eater_name, e.diet as eater_diet, e.allergens as eater_allergens,
       coalesce((select state->'avoid' from chats where user_id = e.id), '[]'::jsonb) as eater_avoid
-    from cart_lines c join dishes d on d.id = c.dish_id join users e on e.id = c.eater_id
+    from cart_lines c cross join lateral (select * from dishes where id = c.dish_id offset 0) d
+    cross join lateral (select * from users where id = c.eater_id offset 0) e
     where c.owner_id=$1 order by c.eater_id <> c.owner_id, c.eater_id, d.id`, [userId]);
 }
 
@@ -163,10 +175,15 @@ export const charges = (subtotal: number) => ({
   taxes: Math.round((subtotal * Number(process.env.TAX_PERCENT || 0)) / 100),
 });
 
-export const viewCart = async (user: User) => priced(user, await cartLines(user.id));
+const restaurantOf = async (lines: Line[]): Promise<Restaurant | undefined> =>
+  lines.length ? (await q<Restaurant>(`select ${R} from restaurants where id=$1`, [lines[0].restaurant_id]))[0] : undefined;
 
-async function priced(user: User, lines: Line[]) {
-  const [r] = lines.length ? await q<Restaurant>(`select ${R} from restaurants where id=$1`, [lines[0].restaurant_id]) : [];
+export async function viewCart(user: User) {
+  const lines = await cartLines(user.id);
+  return priced(user, lines, await restaurantOf(lines));
+}
+
+function priced(user: User, lines: Line[], r: Restaurant | undefined) {
   const subtotal = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const fees = lines.length ? charges(subtotal) : { delivery_fee: 0, packaging_fee: 0, taxes: 0 };
   const total = subtotal + fees.delivery_fee + fees.packaging_fee + fees.taxes;
@@ -236,10 +253,10 @@ async function checkedCart(user: User, extra: string[]) {
     }
   }
   // the same lines that were just checked: a second read could differ, or be empty after a double press
-  const cart = await priced(user, lines);
-  if (!cart.restaurant!.is_open) throw new AppError(`${cart.restaurant!.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
-  const [at] = await q("select city from restaurants where id=$1", [lines[0].restaurant_id]);
-  if (at.city !== user.city) throw new AppError(`${cart.restaurant!.name} is in ${at.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
+  const r = (await restaurantOf(lines))!;
+  const cart = priced(user, lines, r);
+  if (!r.is_open) throw new AppError(`${r.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
+  if (r.city !== user.city) throw new AppError(`${r.name} is in ${r.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
   if (lines.some((l) => l.restaurant_id !== lines[0].restaurant_id)) throw new AppError("One restaurant per order");
   const hash = createHash("sha256")
     .update(JSON.stringify([user.address, cart.items.map((i) => [i.dish_id, i.quantity, i.price, i.eater]), cart.total, cart.eta_minutes]))

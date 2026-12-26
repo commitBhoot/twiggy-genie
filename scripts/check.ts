@@ -226,7 +226,8 @@ for (const size of sizes.split(",").map(Number)) {
       must(orders[0].items[0].dish_id === dish_id && orders[0].items[0].quantity === 1 + (i % 3), "got someone else's order");
       times.push(Date.now() - started);
     } catch (error) {
-      const message = (error as Error).message;
+      const cause = (error as any).cause; // "fetch failed" alone does not say whether the line was refused, cut or too slow
+      const message = (error as Error).message + (cause ? ` (${cause.code ?? cause.message})` : "");
       errors.set(message, (errors.get(message) ?? 0) + 1);
     }
   }));

@@ -74,7 +74,7 @@ All three rows use the lunch rush mix.
 | Neon size (CU, about 4 GB of memory each) | 0.25 | 1 to 2 | 8 or more, a guess |
 | Likely to break first | Servers and database in different regions | Database load from open tabs | App processor time, then database load from open tabs |
 
-The laptop reached 201 orders a second, above the 40 needed at peak. But it handled about 1,400 requests a second, and peak needs about 2,600. **So 20,000 people at once is not proven.**
+The laptop reached 247 orders a second, above the 40 needed at peak. But it handled about 1,700 requests a second, and peak needs about 2,600. **So 20,000 people at once is not proven.**
 
 Weak points, most urgent first:
 
@@ -138,7 +138,7 @@ The reasons are in [reference projects](reference-projects.md#what-twiggy-takes-
 
 | Not used | Why not now | Measured signal that changes this |
 |---|---|---|
-| Redis | One database is enough. Rate limits are counted per server copy | Logs show people passing the limit through several copies, **and** a Postgres counter has been measured as too slow |
+| Redis | Menus are already in each server's memory, which is closer than Redis. Orders must be read from the database anyway. See [scaling.md](scaling.md). Rate limits are counted per server copy | Logs show people passing the limit through several copies, **and** a Postgres counter has been measured as too slow |
 | Queue | Placing an order calls no outside system. Status comes from the clock | Outside calls add more than about 0.5 s to the slowest 5% of orders, or must be retried later. Start with a Postgres table |
 | Kafka or RabbitMQ | There are no messages to send | A Postgres queue is in use, and its backlog keeps growing at busy times |
 | Microservices | One app is simpler, and more copies of it is the cheaper fix | One part needs very different scaling, or separate teams block each other |
@@ -154,31 +154,49 @@ All on one laptop (i5-11260H, 12 threads, 16 GB) on 26 December 2026: four serve
 
 | People | Correct | Errors | Full order, median | p95 | p99 | Orders/s | Requests/s | One request, median | p95 | p99 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 500 | 500 | 0 | 3.7 s | 3.8 s | 3.8 s | 131 | 918 | 693 ms | 956 ms | 1,030 ms |
-| 3,000 | 3,000 | 0 | 18.3 s | 18.8 s | 18.9 s | 159 | 1,112 | 710 ms | 1,618 ms | 1,788 ms |
-| 10,000 | 10,000 | 0 | 56.7 s | 58.6 s | 58.6 s | 170 | 1,193 | 844 ms | 1,744 ms | 1,904 ms |
-| 20,000 | 20,000 | 0 | 96.0 s | 99.2 s | 99.4 s | 201 | 1,407 | 619 ms | 2,011 ms | 2,297 ms |
+| 500 | 500 | 0 | 2.7 s | 2.8 s | 2.8 s | 177 | 1,242 | 468 ms | 659 ms | 716 ms |
+| 3,000 | 3,000 | 0 | 12.1 s | 12.6 s | 12.6 s | 239 | 1,670 | 581 ms | 945 ms | 1,039 ms |
+| 10,000 | 10,000 | 0 | 37.6 s | 39.2 s | 39.3 s | 254 | 1,780 | 558 ms | 823 ms | 950 ms |
+| 20,000 | 20,000 | 0 | 77.3 s | 80.5 s | 80.7 s | 247 | 1,732 | 579 ms | 789 ms | 876 ms |
 
 At most 1,000 requests are open at a time, and the rest wait their turn. "One request" does not count that wait; "full order" does.
+
+**Where it breaks.** With 10,000 people and more requests open at once, connections fail on the laptop. The servers logged no errors:
+
+| Open at once | People who finished | What the others got |
+|---|---|---|
+| 1,000 | 10,000 | |
+| 2,000 | 9,816 | Connection timed out, or the laptop ran out of ports |
+| 3,000 | 9,017 | Connection refused by Windows |
+| 6,000 | 5,370 | Connection failed (the run did not record how) |
+
+A hosting platform accepts connections in its own way, so this limit has to be measured again on Vercel.
 
 **Pausing 10 seconds on average before each step** (closer to real people; a full order includes about 50 seconds of pauses):
 
 | People | Correct | Errors | Orders/s | Requests/s | One request, median | p95 | p99 |
 |---|---|---|---|---|---|---|---|
-| 2,000 | 2,000 | 0 | 23 | 159 | 6 ms | 13 ms | 17 ms |
-| 5,000 | 5,000 | 0 | 55 | 382 | 6 ms | 16 ms | 26 ms |
-| 10,000 | 10,000 | 0 | 104 | 731 | 23 ms | 1,517 ms | 1,980 ms |
+| 2,000 | 2,000 | 0 | 23 | 160 | 6 ms | 15 ms | 18 ms |
+| 5,000 | 5,000 | 0 | 54 | 379 | 7 ms | 18 ms | 26 ms |
+| 10,000 | 10,000 | 0 | 109 | 760 | 19 ms | 100 ms | 191 ms |
 
 | Target | Result |
 |---|---|
-| Ordinary request, p95 under 1 s | Met with 5,000 people pausing. Not met with 10,000 on one laptop |
+| Ordinary request, p95 under 1 s | Met with 10,000 people pausing (100 ms), on one laptop |
 | Cached reads, p95 under 300 ms | Not measured separately |
 | No duplicate order | Met: 0 in every run |
 | No order without approval | Met: 800 forged approvals refused. The failure tests did find that a large order could skip its second approval; it was fixed and has a test |
 | No lost order after a crash | Met: 300 people, one server killed, 300 orders |
 | Works when the AI is down | Browsing, cart and approval use no model. Not tested under load |
 
-**What changed the speed.** Before, 20,000 people took 162.6 s (p95 166.3 s) at 120 orders a second. Describing the MCP tools once, not for every request, took about a quarter of the server's work away.
+**What changed the speed.** Before, 20,000 people took 162.6 s (p95 166.3 s) at 120 orders a second. Four changes, in order:
+
+1. Describing the MCP tools once, not for every request: 201 orders a second.
+2. Keeping restaurants and dishes in each server's memory for 30 seconds. On its own this made little difference.
+3. Letting requests that arrive together share one trip to the database for the sign-in check and the safety log: 214 with 5,000 people.
+4. Fixing the cart query. Postgres sometimes read every user to find one cart: 3.4 ms on average with 30,000 users, and slower with each sign-up. It now takes 0.05 ms, and speed no longer drops as data builds up.
+
+Reusable query plans were tried and left out: 4% faster, within the normal variation between runs, and they can fail behind Neon's pooler after a column is added.
 
 **What limits it now.** Processor time in the app servers, spread thinly: no single function takes more than 5%. The next step is more copies, not more parts.
 

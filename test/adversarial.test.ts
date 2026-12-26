@@ -7,6 +7,7 @@ process.env.PGLITE_DIR = "memory://";
 process.env.DATABASE_URL = "";
 process.env.LLM_API_KEY = "test";
 process.env.WEATHER = "off";
+process.env.CATALOGUE_SECONDS = "0"; // these tests change dishes and look again at once
 process.env.LLM_BASE_URL = "http://llm.invalid";
 for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_SECONDS"]) delete process.env[name];
 

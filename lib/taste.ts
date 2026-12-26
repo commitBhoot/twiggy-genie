@@ -2,6 +2,7 @@
 // so diet, allergies and opening status are already enforced: ranking can only reorder safe dishes.
 import type { User } from "./auth.ts";
 import { charges, CUISINES, search } from "./commerce.ts";
+import { remember } from "./cache.ts";
 import { q } from "./db.ts";
 import { busyChance, fairPrice } from "./demand.ts";
 import { AppError } from "./errors.ts";
@@ -114,17 +115,9 @@ export async function cityTrends(city: string, now = new Date()) {
   return { city, slot, dishes, note: dishes.length ? "" : `Not enough real orders in ${city} at this time of day to call anything popular yet.` };
 }
 
-const trends = new Map<string, { until: number; found: ReturnType<typeof cityTrends> }>();
+const trends = remember<Awaited<ReturnType<typeof cityTrends>>>(() => 300);
 /** What is popular, worked out at most once in 5 minutes per city: every opening of the app asks for it. */
-export function popularNow(city: string, now = new Date()) {
-  const key = `${city} ${slotAt(now).name}`;
-  const known = trends.get(key);
-  if (known && known.until > Date.now()) return known.found;
-  const found = cityTrends(city, now);
-  trends.set(key, { until: Date.now() + 300_000, found });
-  found.catch(() => trends.delete(key));
-  return found;
-}
+export const popularNow = (city: string, now = new Date()) => trends(`${city} ${slotAt(now).name}`, () => cityTrends(city, now));
 
 type Weather = { temperature: number; raining: boolean };
 const skies = new Map<string, { until: number; weather: Promise<Weather | null> }>();

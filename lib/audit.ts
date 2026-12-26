@@ -1,10 +1,14 @@
+import { together } from "./cache.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
+
+const write = together((lines: object[]) => q(`insert into audit_log(user_id, action, code, ms)
+  select * from jsonb_to_recordset($1::jsonb) as line(user_id int, action text, code text, ms int)`, [JSON.stringify(lines)]));
 
 /** Records what was attempted, by whom, and why it was refused. Never holds message text or secrets. */
 export async function audit(userId: number, action: string, code: string, ms = 0) {
   // a lost log line must never turn a placed order into an error
-  await q("insert into audit_log(user_id, action, code, ms) values($1,$2,$3,$4)", [userId, action, code, Math.round(ms)])
+  await write({ user_id: userId, action, code, ms: Math.round(ms) })
     .catch((error) => console.error("audit log failed", error));
 }
 

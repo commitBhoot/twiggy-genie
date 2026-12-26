@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { remember, together } from "./cache.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
 
@@ -37,9 +38,9 @@ async function hashPassword(password: string, salt = randomBytes(16).toString("h
 // no map picker: an address defaults to the centre of the city's restaurants
 async function locate(city: string, lat?: number, lng?: number) {
   if (lat !== undefined && lng !== undefined) return { lat, lng };
-  const [center] = await q("select avg(lat) as lat, avg(lng) as lng from restaurants where city=$1", [city]);
-  return center as { lat: number; lng: number };
+  return centre(city, async () => (await q("select avg(lat) as lat, avg(lng) as lng from restaurants where city=$1", [city]))[0]);
 }
+const centre = remember<{ lat: number; lng: number }>(() => 3600);
 
 /** Without a password nobody can log in to the account; it only works through its token. */
 export async function createUser(email: string, password: string | null, input: unknown): Promise<number> {
@@ -80,13 +81,17 @@ export async function createToken(userId: number): Promise<string> {
   return token;
 }
 
+// read on every request, never remembered: a logout or a new allergy must count at once
+const signedIn = together(async (hashes: string[]) => {
+  const rows = await q<User>(`select u.id, email, name, city, address, lat, lng, diet, allergens, budget, t.hash as session from tokens t
+    join users u on u.id = t.user_id where t.hash = any($1) and t.expires_at > now()`, [hashes]);
+  return new Map(rows.map((r) => [r.session, r]));
+});
+
 export async function userByToken(token: string | undefined): Promise<User> {
-  const rows = token
-    ? await q<User>(`select u.id, email, name, city, address, lat, lng, diet, allergens, budget from tokens t
-        join users u on u.id = t.user_id where t.hash=$1 and t.expires_at > now()`, [sha(token)])
-    : [];
-  if (!rows.length) throw new AppError("Invalid or missing token", 401, "UNAUTHORIZED");
-  return { ...rows[0], session: sha(token!) };
+  const user = token && (await signedIn(sha(token))).get(sha(token));
+  if (!user) throw new AppError("Invalid or missing token", 401, "UNAUTHORIZED");
+  return { ...user };
 }
 
 export const COOKIE = "twiggy_session";

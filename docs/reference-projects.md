@@ -18,7 +18,7 @@ Three things apply to most of the list:
 - **"Production-grade" in a README proved nothing.** Two repos say it and one says "production-ready". We found gaps in the order or payment path of all three.
 
 Twiggy, for comparison: one Next.js app, one Postgres, no broker and no cache server. Placing an order is one SQL statement.
-The load test queued 20,000 people at one Postgres and four server processes on one laptop. It reached 201 orders a second with no wrong or duplicate orders, and app processor time was the limit. The numbers are in [capacity.md](capacity.md).
+The load test queued 20,000 people at one Postgres and four server processes on one laptop. It reached 247 orders a second with no wrong or duplicate orders, and app processor time was the limit. The numbers are in [capacity.md](capacity.md).
 
 ## 1. K2IOT/ftgo
 

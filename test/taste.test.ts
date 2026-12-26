@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 process.env.PGLITE_DIR = "memory://";
 process.env.DATABASE_URL = "";
 process.env.WEATHER = "off";
+process.env.CATALOGUE_SECONDS = "0"; // these tests change dishes and look again at once
 for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_SECONDS"]) delete process.env[name];
 
 const { createUser, createToken, userByToken, updateProfile } = await import("../lib/auth.ts");

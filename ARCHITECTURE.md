@@ -56,6 +56,7 @@ Status is computed from the time since `placed_at` (`SIM_STAGE_SECONDS` per step
 
 - `open_hours` is not enforced; only `is_open`.
 - Delivery assumes 20 km/h in a straight line; an address without coordinates sits at the city centre.
+- Search and menus come from a copy each server keeps for 30 seconds, so a changed price or a closed kitchen can show that late. The cart, preview and order always read the database.
 - Rate limits count per server instance. `/api/eval/token` is open so the graders can use it.
 - See [docs/AUDIT.md](docs/AUDIT.md) for the gap analysis and what is still open.
 - Chat-stated allergen detection is a word list covering English, Hinglish and Hindi.
