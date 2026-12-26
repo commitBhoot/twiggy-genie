@@ -87,8 +87,11 @@ input[type="checkbox"], input[type="radio"] { flex: none; width: 18px; height: 1
 .app { display: grid; grid-template-columns: 272px minmax(0, 1fr) 392px; height: 100dvh; min-height: 480px; }
 .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .center main { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.topbar { display: none; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.topbar .mark { color: var(--green); }
+.topbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.topbar > .btn { display: none; }
+.tabs { display: flex; flex: 1; justify-content: center; gap: 4px; }
+.tabs button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font-weight: 500; transition: background-color 150ms var(--ease); }
+.tabs button:hover, .tabs [aria-current] { background: var(--raised); color: var(--ink); }
 .splash { display: grid; place-content: center; justify-items: center; gap: 16px; min-height: 100dvh; padding: 24px; }
 
 .sidebar {
@@ -149,6 +152,7 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .dish { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .dish-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dish h3 { font: 500 22px/28px var(--serif); overflow-wrap: anywhere; }
+.dish-name { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 12px; align-items: start; }
 .price { font-size: 18px; font-weight: 500; }
 .reasons { display: grid; gap: 4px; font-size: 14px; line-height: 20px; }
 .reasons li, .checks li { display: flex; gap: 8px; }
@@ -167,6 +171,76 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .pips { display: inline-flex; gap: 2px; }
 .pips i { width: 4px; height: 12px; border: 1px solid var(--control); border-radius: 1px; }
 .pips .on { border-color: var(--orange-ink); background: var(--orange-ink); }
+
+/* The food: the one place with rich colour */
+.plate { display: block; width: 100%; height: auto; }
+
+/* Picks are paper stubs in both themes, like the ticket they end up on */
+.stubs { display: grid; gap: 12px; }
+.pick-stub {
+  --ink: #24261f; --ink-2: #53564c; --muted: #5f6156; --control: #7d7e72; --green: #1f4a35; --on-green: #fffdf8; --green-hover: #173a2b; --focus: #1f4a35;
+  display: grid; grid-template-columns: 124px minmax(0, 1fr) 88px; gap: 16px; align-items: center; padding-left: 12px; overflow: hidden; border-radius: 6px; background: #fffdf8; color: var(--ink);
+}
+@media (prefers-color-scheme: light) { .pick-stub { box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); } }
+@media (prefers-color-scheme: dark) { .pick-stub { background: #efe8d9; } }
+.pick-stub .plate { margin: 12px 0; }
+.pick-text { padding: 12px 0; font-size: 14px; line-height: 20px; }
+.pick-text h3 { font: 500 24px/28px var(--serif); overflow-wrap: anywhere; }
+.pick-text h3 .link { text-decoration: none; }
+.pick-text h3 .link:hover { text-decoration: underline; }
+.pick-text .meta + p { margin-top: 4px; }
+.pick-kind { color: #a4410a; font: 400 12px/16px var(--mono); }
+.tear { display: flex; flex-direction: column; align-items: center; justify-content: space-between; align-self: stretch; padding: 16px 0; border-left: 2px dashed #a8a493; }
+.tear .num { font-size: 16px; font-weight: 500; }
+.tear .btn { width: 44px; min-height: 44px; padding: 0; }
+
+/* Crave: one plate at a time */
+.crave { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.chips { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px 16px; }
+.chip { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: 8px; background: none; font-size: 14px; }
+.chip:hover { background: var(--raised); }
+.chip[aria-pressed="true"] { border-color: var(--green); background: var(--green); color: var(--on-green); }
+.crave-empty { margin: auto; max-width: 40ch; padding: 24px; text-align: center; }
+.reel { flex: 1; min-height: 0; overflow-y: auto; scroll-snap-type: y mandatory; }
+.reel:focus-visible { outline-offset: -2px; }
+.crave-dish { container-type: size; display: flex; flex-direction: column; height: 100%; min-height: 480px; scroll-snap-align: start; scroll-snap-stop: always; --focus: currentColor; }
+.turmeric { background: #e7a726; color: #2b1d05; --strong: #2b1d05; --on-strong: #fff7e3; --soft: #f7cf77; }
+.chutney { background: #33582f; color: #f7f5e6; --strong: #f7f5e6; --on-strong: #22391f; --soft: #4a7344; }
+.beet { background: #7a2743; color: #fbeef0; --strong: #fbeef0; --on-strong: #4d142a; --soft: #96415e; }
+.tamarind { background: #6a3420; color: #fbf0e4; --strong: #fbf0e4; --on-strong: #45200f; --soft: #854c36; }
+.crave-plate { display: grid; flex: 1; place-items: center; min-height: 0; padding: 16px; }
+.crave-plate .plate { width: min(88cqw, 100cqh - 304px, 460px); }
+.crave-info { display: grid; gap: 4px; width: min(100%, 560px); margin: 0 auto; padding: 0 24px 24px; font-size: 16px; line-height: 24px; }
+.crave-kind { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+.crave-kind .diet, .crave-kind .diet svg { color: inherit; }
+.crave-info h3 { margin-bottom: 4px; font: 500 48px/48px var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+.crave-info h3 .link { text-decoration: none; }
+.crave-facts { font-size: 14px; line-height: 20px; }
+.crave-actions { display: flex; gap: 12px; margin-top: 12px; }
+.crave-actions .btn { flex: none; width: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 12px; background: var(--soft); }
+.crave-actions .crave-add { flex: 1; background: var(--strong); color: var(--on-strong); font-size: 17px; }
+.crave-actions [aria-pressed="true"] .icon { fill: currentColor; }
+
+/* Group order */
+.group { display: grid; gap: 16px; align-content: start; flex: 1; width: 100%; max-width: 640px; min-height: 0; margin: 0 auto; padding: 32px 24px; overflow-y: auto; }
+.group h1, .group h2 { font: 500 40px/44px var(--serif); letter-spacing: -0.01em; text-wrap: balance; }
+.group h1 ~ h2 { margin-top: 24px; font-size: 28px; line-height: 36px; }
+.group .lede { margin-top: -4px; color: var(--ink-2); font-size: 17px; line-height: 26px; }
+.group > .btn:not(.wide) { justify-self: start; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.invite { display: flex; gap: 8px; }
+.invite .btn { flex: none; min-height: 44px; }
+.people li { padding: 12px 0; border-top: 1px solid var(--line); }
+.people h3, .people b { font-size: 18px; line-height: 24px; font-weight: 500; }
+.together { padding-top: 12px; border-top: 1px solid var(--line); font-size: 18px; }
+.together b { font-size: 28px; line-height: 32px; font-weight: 500; }
+.group-menu li { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.group-menu h3 { font: 500 20px/24px var(--serif); }
+.pick { display: grid; justify-items: end; gap: 8px; }
+.pick .stepper { align-items: center; margin: 0; }
+.friend { height: 100dvh; padding-top: 24px; overflow-y: auto; }
+.friend .wordmark { max-width: 640px; margin: 0 auto; padding: 0 24px; }
+.friend .group { overflow: visible; }
 
 /* Composer */
 .composer { padding: 0 32px 16px; }
@@ -222,8 +296,8 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .place + .meta { margin-top: -8px; }
 .ticket h3 { font-size: 14px; line-height: 20px; }
 .lines { border-top: 1px dashed var(--control); }
-.lines > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; padding: 12px 0; border-bottom: 1px dashed var(--control); font-family: var(--mono); font-size: 14px; line-height: 20px; }
-.lines .qty { font-size: 20px; font-weight: 500; }
+.lines > li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; border-bottom: 1px dashed var(--control); font-family: var(--mono); font-size: 14px; line-height: 20px; }
+.stub .btn.quiet { justify-self: center; }
 .lines .meta { display: flex; flex-wrap: wrap; gap: 0 12px; font-family: var(--sans); }
 .stepper { display: flex; gap: 4px; margin-top: 8px; font-family: var(--sans); }
 .stepper button { display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0; border: 1px solid var(--control); border-radius: 6px; background: none; font-size: 13px; }
@@ -302,11 +376,15 @@ dialog[open] { animation: rise 200ms var(--ease); }
 .auth-form .actions .primary { flex: 1; }
 
 /* Tall enough to keep the approval in view while the rest of the ticket scrolls under it */
-@media (min-height: 640px) { .rail .stub { position: sticky; bottom: 0; } }
+@media (min-height: 640px) {
+  /* reaches past the rail's own padding, or the lines under it show through */
+  .rail .stub { position: sticky; bottom: -24px; }
+}
 
 @media (max-width: 1199px) {
   .app { grid-template-columns: minmax(0, 1fr) 352px; }
-  .topbar { display: flex; }
+  .topbar > .btn { display: inline-flex; }
+  .tabs { padding-right: 48px; }
   .sidebar { position: fixed; z-index: 20; inset: 0 auto 0 0; width: min(304px, calc(100vw - 48px)); visibility: hidden; transform: translateX(-100%); transition: transform 300ms var(--ease), visibility 300ms; }
   .sidebar.open { visibility: visible; transform: none; transition: transform 300ms var(--ease); }
   .sidebar-close { display: inline-flex; }
@@ -345,6 +423,14 @@ dialog[open] { animation: rise 200ms var(--ease); }
   .ticket-bar.placed { background: #1f4a35; color: #fffdf8; --focus: #fffdf8; }
   .stepper button { min-width: 40px; height: 40px; }
   .modal { padding: 20px 16px; }
+  .pick-stub { grid-template-columns: 88px minmax(0, 1fr) 72px; gap: 12px; padding-left: 8px; }
+  .pick-text h3 { font-size: 22px; line-height: 24px; }
+  .chips { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+  .crave-info { padding: 0 20px 20px; }
+  .crave-info h3 { font-size: 40px; line-height: 40px; }
+  .group { padding: 24px 16px; }
+  .group h1, .group h2 { font-size: 32px; line-height: 36px; }
+  .group-menu li { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; }
   .auth { grid-template-columns: minmax(0, 1fr); }
   .auth-story { gap: 16px; padding: 32px 20px; }
   .auth h1 { font-size: 40px; line-height: 1.08; }

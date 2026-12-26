@@ -4,6 +4,7 @@ import type { User } from "./auth.ts";
 import { charges, CUISINES, search } from "./commerce.ts";
 import { q } from "./db.ts";
 import { busyChance, fairPrice } from "./demand.ts";
+import { AppError } from "./errors.ts";
 import { baseName } from "./rank.ts";
 
 export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", "Light", "Filling", "Street food", "Something new"] as const;
@@ -69,7 +70,24 @@ export async function tasteProfile(user: User, now = new Date()) {
 }
 export type Taste = Awaited<ReturnType<typeof tasteProfile>>;
 
-export const forgetTaste = (user: User) => q("update users set taste_since = now() where id=$1", [user.id]);
+export async function forgetTaste(user: User) {
+  await q("delete from dish_votes where user_id=$1", [user.id]);
+  await q("update users set taste_since = now() where id=$1", [user.id]);
+}
+
+/** Save (true) or skip (false) a dish; null takes the vote back. Only ranks dishes, never lets an unsafe one in. */
+export async function vote(user: User, dishId: string, liked: boolean | null) {
+  if (liked === null) await q("delete from dish_votes where user_id=$1 and dish_id=$2", [user.id, dishId]);
+  else {
+    const done = await q(`insert into dish_votes(user_id, dish_id, liked) select $1, id, $3 from dishes where id=$2
+      on conflict (user_id, dish_id) do update set liked = excluded.liked, at = now() returning 1`, [user.id, dishId, liked]);
+    if (!done.length) throw new AppError("Unknown dish", 404, "UNKNOWN_DISH");
+  }
+}
+
+type Vote = { dish_id: string; name: string; liked: boolean; recent: boolean };
+const votesOf = (user: User) => q<Vote>(`select v.dish_id, d.name, v.liked, v.at > now() - interval '7 days' as recent
+  from dish_votes v join dishes d on d.id = v.dish_id where v.user_id=$1`, [user.id]);
 
 /** Fewer people than this and a "trend" could be one customer, so it is not shown. */
 export const MIN_PEOPLE = 5;
@@ -139,7 +157,7 @@ function cityDemand(city: string, prices: number[]) {
 }
 
 /** How well a dish suits this person, this hour, this weather and this city, with the reasons that really counted. */
-function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisines: string[] }, weather: Weather | null, popular: Map<string, number>, demand: ReturnType<typeof cityDemand>, day: string) {
+function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisines: string[] }, weather: Weather | null, popular: Map<string, number>, demand: ReturnType<typeof cityDemand>, day: string, votes: Vote[]) {
   const name = baseName(d.name);
   const reasons: string[] = [];
   const share = taste.cuisines.find((c) => c.name === d.cuisine)?.share ?? 0;
@@ -147,6 +165,9 @@ function judge(d: Offer, user: User, taste: Taste, slot: { name: string; cuisine
   let personal = share / 100;
   if (known) { personal += 0.4; reasons.push("You have ordered this before"); }
   else if (share >= 25) reasons.push(`You often order ${d.cuisine}`);
+  const said = votes.filter((v) => baseName(v.name) === name);
+  if (said.some((v) => v.liked)) { personal += 0.3; reasons.push(`You saved ${name}`); }
+  else if (said.length) personal -= 0.4;
   if (taste.average_spice !== null) personal += 0.3 * (1 - Math.abs(d.spice_level - taste.average_spice) / 5);
   const liked = new Set(taste.favourites.flatMap(tags));
   const similar = tags(name).filter((t) => liked.has(t));
@@ -171,32 +192,52 @@ const FITS: Record<Craving, (d: Offer, taste: Taste) => boolean> = {
   "Something new": (d, taste) => !taste.tried.includes(baseName(d.name)) && !taste.cuisines.some((c) => c.name === d.cuisine && c.share >= 25),
 };
 
-/**
- * Without a craving: three daily picks (Comfort, Discovery, Smart value) and the best dish of each cuisine.
- * With one: the best matches for it. Prices include fees, so a pick never goes over the budget it was chosen for.
- */
-export async function recommend(user: User, { craving, max_price }: { craving?: Craving; max_price?: number } = {}, extra: string[] = [], now = new Date()) {
-  const [found, taste, trends, weather, bands] = await Promise.all([
+type Judged = ReturnType<typeof judge>;
+const show = (kind: string, j: Judged, reasons = j.reasons) => {
+  const { fair: _, ...dish } = j.d;
+  return { kind, ...dish, reasons: reasons.slice(0, 3) };
+};
+// one size of each dish is enough
+const distinct = (list: Judged[]) => list.filter((j, i) => list.findIndex((other) => other.name === j.name) === i);
+const payable = (d: Offer) => { const c = charges(d.price); return d.price + c.delivery_fee + c.packaging_fee + c.taxes; };
+
+/** Every dish this user can safely order now, best first. */
+async function judgeAll(user: User, extra: string[], now: Date, max_price?: number) {
+  const [found, taste, trends, weather, bands, votes] = await Promise.all([
     search(user, { limit: 1000, dishes_each: 1000 }, extra), tasteProfile(user, now), cityTrends(user.city, now), cityWeather(user),
-    q<{ id: string; price_band: number }>("select id, price_band from restaurants where city=$1", [user.city]),
+    q<{ id: string; price_band: number }>("select id, price_band from restaurants where city=$1", [user.city]), votesOf(user),
   ]);
   const slot = slotAt(now);
-  const payable = (d: Offer) => { const c = charges(d.price); return d.price + c.delivery_fee + c.packaging_fee + c.taxes; };
   const popular = new Map(trends.dishes.map((d) => [d.name, d.people]));
   const day = new Date(now.getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const band = new Map(bands.map((r) => [r.id, r.price_band]));
   const offers: Offer[] = found.results.flatMap((r) => r.dishes.map((d) => ({ ...d, restaurant_id: r.restaurant_id, restaurant_name: r.name, cuisine: r.cuisine, fair: fairPrice(baseName(d.name), user.city, band.get(r.restaurant_id)!) })));
   const demand = cityDemand(user.city, offers.map((d) => d.price));
   const judged = offers.filter((d) => max_price === undefined || payable(d) <= max_price)
-    .map((d) => judge(d, user, taste, slot, weather, popular, demand, day)).sort((a, b) => b.score - a.score);
-  type Judged = (typeof judged)[number];
-  const show = (kind: string, j: Judged, reasons = j.reasons) => {
-    const { fair: _, ...dish } = j.d;
-    return { kind, ...dish, reasons: reasons.slice(0, 3) };
-  };
-  // one size of each dish is enough
-  const distinct = (list: Judged[]) => list.filter((j, i) => list.findIndex((other) => other.name === j.name) === i);
+    .map((d) => judge(d, user, taste, slot, weather, popular, demand, day, votes)).sort((a, b) => b.score - a.score);
+  return { found, taste, weather, votes, slot, offers, judged };
+}
 
+/** The Crave feed: one dish at a time, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now. */
+export async function crave(user: User, { craving, saved }: { craving?: Craving; saved?: boolean } = {}, extra: string[] = [], now = new Date()) {
+  const { judged, taste, votes } = await judgeAll(user, extra, now);
+  const liked = new Set(votes.filter((v) => v.liked).map((v) => v.dish_id));
+  const skipped = new Set(votes.filter((v) => !v.liked && v.recent).map((v) => v.dish_id));
+  const list = saved ? judged.filter((j) => liked.has(j.d.dish_id))
+    : distinct(judged.filter((j) => !skipped.has(j.d.dish_id) && (!craving || FITS[craving](j.d, taste)))).slice(0, 20);
+  return { dishes: list.map((j) => {
+    const saving = Math.round((j.d.fair ?? 0) - j.d.price);
+    const cheap = saving >= 0.1 * j.d.price ? [`About ₹${saving} less than usual for this dish here`] : [];
+    return { ...show(craving ?? j.d.cuisine, j, [...cheap, ...j.reasons]), saved: liked.has(j.d.dish_id) };
+  }) };
+}
+
+/**
+ * Without a craving: three daily picks (Comfort, Discovery, Smart value) and the best dish of each cuisine.
+ * With one: the best matches for it. Prices include fees, so a pick never goes over the budget it was chosen for.
+ */
+export async function recommend(user: User, { craving, max_price }: { craving?: Craving; max_price?: number } = {}, extra: string[] = [], now = new Date()) {
+  const { found, taste, weather, slot, offers, judged } = await judgeAll(user, extra, now, max_price);
   const context = { slot: slot.name, weather, evidence: taste.evidence, note: found.results.length ? "" : found.note };
   if (craving) return { title: `${craving} in ${user.city}`, ...context, picks: distinct(judged.filter((j) => FITS[craving](j.d, taste))).slice(0, 8).map((j) => show(craving, j)), specials: [] };
 

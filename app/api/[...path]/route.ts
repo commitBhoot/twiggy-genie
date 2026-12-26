@@ -95,6 +95,15 @@ async function route(request: Request, path: string[]): Promise<Response> {
     const { craving } = z.object({ craving: z.enum(taste.CRAVINGS).optional() }).parse(Object.fromEntries(url.searchParams));
     return Response.json(await taste.recommend(user, { craving }, await extra()));
   }
+  if (is("GET", "crave")) {
+    const { craving, saved } = z.object({ craving: z.enum(taste.CRAVINGS).optional(), saved: z.literal("true").optional() }).parse(Object.fromEntries(url.searchParams));
+    return Response.json(await taste.crave(user, { craving, saved: !!saved }, await extra()));
+  }
+  if (is("POST", "crave/vote")) {
+    const { dish_id, liked } = z.object({ dish_id: z.string(), liked: z.boolean().nullable() }).parse(await body());
+    await taste.vote(user, dish_id, liked);
+    return Response.json({ ok: true });
+  }
   if (is("GET", "taste")) return Response.json({ ...(await taste.tasteProfile(user)), trends: await taste.cityTrends(user.city) });
   if (is("DELETE", "taste")) {
     await taste.forgetTaste(user);

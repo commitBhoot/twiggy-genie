@@ -236,3 +236,27 @@ test("the fair price matches Python, and the value pick is not dearer than its f
     assert.ok(!("fair" in pick));
   }
 });
+
+test("the Crave feed shows safe dishes once each, and learns from Save and Skip", async () => {
+  const p = await person({ allergens: ["peanut"] });
+  const feed = async (o: object = {}) => (await taste.crave(await p.me(), o, [], NOW)).dishes;
+  const before = await feed();
+  assert.ok(before.length > 5 && before.every((d) => d.veg_type === "veg" && !d.allergens.includes("peanut")));
+  assert.equal(new Set(before.map((d) => baseName(d.name))).size, before.length);
+
+  await taste.vote(await p.me(), before[0].dish_id, false);
+  await taste.vote(await p.me(), before[4].dish_id, true);
+  const after = await feed();
+  assert.ok(!after.some((d) => d.dish_id === before[0].dish_id), "a skipped dish stays away");
+  assert.ok(after.findIndex((d) => baseName(d.name) === baseName(before[4].name)) < 4, "a saved dish moves up");
+  assert.deepEqual((await feed({ saved: true })).map((d) => d.dish_id), [before[4].dish_id]);
+
+  // a saved dish is still dropped when the person's rules stop allowing it
+  const nut = await dishLike("d.allergens @> '[\"peanut\"]' and d.veg_type='veg'");
+  await taste.vote(await p.me(), nut.id, true);
+  assert.ok(!(await feed({ saved: true })).some((d) => d.dish_id === nut.id));
+
+  await assert.rejects(taste.vote(await p.me(), "nope", true), code("UNKNOWN_DISH"));
+  await taste.forgetTaste(await p.me());
+  assert.deepEqual(await feed({ saved: true }), []);
+});

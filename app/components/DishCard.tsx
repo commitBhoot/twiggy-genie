@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api.ts";
 import { DietMark, Icon, Spice } from "./icons.tsx";
+import { Plate } from "./Plate.tsx";
 import { allergenLine, rupees } from "./logic.ts";
 import { closeModal, Modal } from "./Modal.tsx";
 import type { Dish, DishDetails, ListedDish } from "./types.ts";
@@ -16,8 +17,10 @@ export function DishCard({ dish, add, open, inCart }: { dish: ListedDish } & Dis
   return (
     <li className="dish">
       <div className="dish-top"><DietMark type={dish.veg_type} jain={dish.jain_friendly} /><span className="price">{rupees(dish.price)}</span></div>
-      <h3>{dish.name}</h3>
-      <p className="meta">{dish.restaurant_name && `${dish.restaurant_name}, `}{dish.eta_minutes} min, rated {dish.rating}</p>
+      <div className="dish-name">
+        <div><h3>{dish.name}</h3><p className="meta">{dish.restaurant_name && `${dish.restaurant_name}, `}{dish.eta_minutes} min, rated {dish.rating}</p></div>
+        <Plate name={dish.name} />
+      </div>
       {dish.reasons.length > 0 && <ul className="reasons">{dish.reasons.map((r) => <li key={r}><Icon name="check" />{r}</li>)}</ul>}
       <p className="meta facts"><Spice level={dish.spice_level} /><span>{allergenLine(dish.allergens)}</span></p>
       <div className="dish-actions">

@@ -12,7 +12,9 @@ export type Dish = {
 export type Restaurant = { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean };
 export type ListedDish = Dish & { restaurant_name?: string };
 export type SearchResults = { results: (Restaurant & { match_count: number; dishes: Dish[] })[] };
-export type Suggestions = { title: string; dishes: (Dish & { restaurant_id: string; restaurant_name: string })[] };
+export type Pick = Dish & { kind: string; restaurant_id: string; restaurant_name: string };
+export type Suggestions = { title: string; picks: Pick[] };
+export type CraveDish = Pick & { cuisine: string; saved: boolean };
 export type DishDetails = {
   dish: Dish; restaurant: Restaurant; allowed: boolean; blocked_reasons: string[]; ingredients: null; alternatives: Dish[];
 };
@@ -20,6 +22,8 @@ export type DishDetails = {
 export type CartItem = {
   dish_id: string; name: string; quantity: number; price: number; line_total: number;
   spice_level: number; veg_type: string; allergens: string[];
+  /** Set on a friend's dish in a group order. */
+  for?: string; eater?: number;
 };
 export type Cart = {
   restaurant: Restaurant | null; items: CartItem[];
@@ -33,8 +37,18 @@ export type Preview = Cart & {
 export type OrderStatus = "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
 export type Order = {
   order_id: string; status: OrderStatus; restaurant: string;
-  items: { dish_id: string; name: string; quantity: number; price: number }[];
+  items: { dish_id: string; name: string; quantity: number; price: number; for?: string; eater?: number }[];
   total: number; address: string; eta_minutes: number; placed_at: string;
+};
+
+export type Group = {
+  group_id: string; host: string; city: string; restaurant: string | null; total: number; over_your_budget: boolean; order_status: OrderStatus | null;
+  people: { name: string; you: boolean; host: boolean; items: { dish_id: string; name: string; quantity: number; price: number }[]; pays: number }[];
+  menu: Dish[]; hidden_for_you: number;
+};
+export type Taste = {
+  orders: number; evidence: string; cuisines: { name: string; share: number }[]; favourites: string[]; average_spice: number | null;
+  average_order: number | null; usual_now: string | null; trends: { city: string; slot: string; dishes: { name: string; people: number }[]; note: string };
 };
 
 /** A preview the user has been shown. `step` is the approval they are being asked for. */

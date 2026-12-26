@@ -14,6 +14,9 @@ export const STATUS_NAMES: Record<Order["status"], string> = {
   PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Being prepared", OUT_FOR_DELIVERY: "Out for delivery",
   DELIVERED: "Delivered", CANCELLED: "Cancelled",
 };
+/** The same list as CRAVINGS in lib/taste.ts, which cannot be imported here because it reads the database. */
+export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", "Light", "Filling", "Street food", "Something new"];
+
 export const isActive = (order: Order) => order.status !== "DELIVERED" && order.status !== "CANCELLED";
 
 const lines = (cart: Cart) => JSON.stringify([cart.total, cart.items.map((i) => [i.dish_id, i.quantity, i.price]).sort()]);
@@ -54,6 +57,9 @@ function phrase({ name, args, data }: Step): [string, string, string] {
       if (args.quantity === 0) return ["Removing", "Removed", "a dish from your cart"];
       if (args.mode === "set" || name === "update_cart_item") return ["Setting", "Set", `${dish} to ${args.quantity ?? 1}`];
       return ["Adding", "Added", `${args.quantity ?? 1} × ${dish}`];
+    case "get_recommendations": return ["Choosing", "Chose", `dishes ${args.craving ? `for a ${words(args.craving)} craving` : "for you"}`];
+    case "get_taste_profile": return ["Checking", "Checked", "what you usually order"];
+    case "repeat_order": return ["Bringing back", "Brought back", "a past order"];
     case "preview_order": return ["Pricing", "Priced", "your order and ran the safety checks"];
     case "place_order": return ["Placing", "Placed", "your approved order"];
     case "track_order": return ["Checking", "Checked", "your order status"];
@@ -80,6 +86,7 @@ export function describeStep(step: Step, finished: boolean) {
 export function foundDishes(steps: Step[]): ListedDish[] {
   const seen = new Set<string>();
   return steps.flatMap((s): ListedDish[] => {
+    if (s.ok && s.name === "get_recommendations") return [...(s.data?.picks ?? []), ...(s.data?.specials ?? [])];
     const results: SearchResults["results"] = (s.ok && s.data?.results) || [];
     return results
       .flatMap((r) => r.dishes.map((d, rank) => ({ ...d, restaurant_name: r.name, rank })))

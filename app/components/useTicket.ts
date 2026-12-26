@@ -4,7 +4,6 @@ import type { Question } from "./Dialogs.tsx";
 import { isActive, mergeOrders, rupees, sameCart, STATUS_NAMES } from "./logic.ts";
 import type { Approval, Cart, CartItem, Order, Preview } from "./types.ts";
 
-type Line = { dish_id: string; name: string; quantity: number };
 type Tell = {
   /** Short confirmation, shown and read out. */
   tell: (text: string) => void;
@@ -86,37 +85,39 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
     return () => clearTimeout(timer);
   }, [approval?.expiresAt]);
 
-  /** Puts dishes on the ticket, asking first if that would replace another restaurant's dishes. */
-  async function put(lines: Line[], mode: "add" | "set", replace_cart = false) {
-    const added: string[] = [];
-    for (const [i, { dish_id, name, quantity }] of lines.entries()) {
-      try {
-        showCart(await inOrder(() => api<Cart>("cart", "POST", { dish_id, quantity, mode, ...(replace_cart && { replace_cart }) })));
-        added.push(name);
-      } catch (e) {
-        if ((e as ApiError).code !== "OTHER_RESTAURANT") {
-          fail(lines.length > 1 ? new Error(`${name}: ${(e as Error).message}`) : e);
-          continue;
-        }
-        return ask({
-          title: "Replace your ticket?",
-          body: `Your ticket has dishes from ${latest.current?.restaurant?.name ?? "another restaurant"}. One order can only come from one restaurant.`,
-          yes: "Replace ticket", no: "Keep current ticket",
-          run: () => { put(lines.slice(i), mode, true); },
-        });
-      }
+  /** Runs a change that may meet another restaurant's dishes on the ticket, and asks before replacing them. */
+  async function change<T extends Cart>(run: (replace_cart?: boolean) => Promise<T>, done: (cart: T) => void, replace_cart?: boolean) {
+    try {
+      const next = await inOrder(() => run(replace_cart));
+      showCart(next);
+      done(next);
+    } catch (e) {
+      if ((e as ApiError).code !== "OTHER_RESTAURANT") return fail(e);
+      ask({
+        title: "Replace your ticket?",
+        body: `Your ticket already has dishes from ${latest.current?.restaurant?.name ?? "another restaurant"}, and this would replace them.`,
+        yes: "Replace ticket", no: "Keep current ticket",
+        run: () => { change(run, done, true); },
+      });
     }
-    if (added.length === lines.length) tell(`Added ${added.join(", ")}`);
   }
+
+  const add = ({ dish_id, name }: { dish_id: string; name: string }) => change(
+    (replace_cart) => api<Cart>("cart", "POST", { dish_id, quantity: 1, mode: "add", replace_cart }), () => tell(`Added ${name}`));
+
+  /** A past order as it can be ordered today. What changed stays on screen until it is dismissed. */
+  const reorder = (order: Order) => change(
+    (replace_cart) => api<Cart & { changes: { name: string; change: string }[] }>(`orders/${order.order_id}/repeat`, "POST", { replace_cart }),
+    ({ changes }) => (changes.length ? fail(new Error(changes.map((c) => `${c.name}. ${c.change}`).join(". "))) : tell("Your past order is on the ticket")));
 
   async function setQuantity(item: CartItem, change: number) {
     try {
       const next = await inOrder(() => {
         // read when the call runs, so quick repeated clicks each count
-        const have = latest.current?.items.find((i) => i.dish_id === item.dish_id)?.quantity ?? 0;
+        const have = latest.current?.items.find((i) => !i.for && i.dish_id === item.dish_id)?.quantity ?? 0;
         return api<Cart>("cart", "POST", { dish_id: item.dish_id, quantity: Math.max(0, have + change), mode: "set" }).then((c) => { showCart(c); return c; });
       });
-      const now = next.items.find((i) => i.dish_id === item.dish_id)?.quantity;
+      const now = next.items.find((i) => !i.for && i.dish_id === item.dish_id)?.quantity;
       announce(`${now ? `${now} × ${item.name}` : `${item.name} removed`}. Total ${rupees(next.total)}. Draft.`);
     } catch (e) {
       fail(e);
@@ -174,8 +175,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
 
   return {
     cart, approval, orders, railOrders: orders.filter((o) => onRail.includes(o.order_id)),
-    add: (dish: { dish_id: string; name: string }) => { put([{ ...dish, quantity: 1 }], "add"); },
-    reorder: (order: Order) => { put(order.items, "set"); },
+    add, reorder,
     putAway: (order: Order) => setOnRail((ids) => ids.filter((id) => id !== order.order_id)),
     voidApproval: useCallback(() => setApproval(null), []),
     setQuantity, review, approve, cancel, refresh, fromTool,

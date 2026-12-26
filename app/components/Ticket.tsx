@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DietMark, Icon } from "./icons.tsx";
+import { Plate } from "./Plate.tsx";
 import { allergenLine, clock, isActive, rupees, STATUS_NAMES } from "./logic.ts";
 import { OrderTicket } from "./OrderTicket.tsx";
 import type { Approval, Cart, CartItem, Order } from "./types.ts";
@@ -11,6 +12,7 @@ export type TicketActions = {
   cancel: (order: Order) => void;
   putAway: (order: Order) => void;
   open: (dishId: string) => void;
+  withFriends: () => void;
 };
 
 /** Seconds left on the approval, ticking once a second. */
@@ -31,9 +33,9 @@ const HEADINGS: Record<State, string> = {
   draft: "Draft", awaiting: "Awaiting your approval", second: "Second approval needed", expired: "Approval expired",
 };
 
-function CartTicket({ cart, approval, left, state, budget, setQuantity, review, approve, open, toTop }: {
+function CartTicket({ cart, approval, left, state, budget, setQuantity, review, approve, open, withFriends, toTop }: {
   cart: Cart; approval: Approval | null; left: number; state: State; budget: number | null; toTop: () => void;
-} & Pick<TicketActions, "setQuantity" | "review" | "approve" | "open">) {
+} & Pick<TicketActions, "setQuantity" | "review" | "approve" | "open" | "withFriends">) {
   const [working, setWorking] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const preview = approval?.preview;
@@ -68,16 +70,16 @@ function CartTicket({ cart, approval, left, state, budget, setQuantity, review, 
 
           <ul className="lines">
             {cart.items.map((item) => (
-              <li key={item.dish_id}>
-                <span className="qty" aria-hidden="true">{item.quantity}</span>
+              <li key={`${item.eater ?? ""}${item.dish_id}`}>
+                <Plate name={item.name} />
                 <div>
-                  <button className="link" onClick={() => open(item.dish_id)}>{item.name}</button>
+                  <button className="link" onClick={() => open(item.dish_id)}>{item.quantity} × {item.name}</button>
                   <p className="meta"><DietMark type={item.veg_type} /><span>{allergenLine(item.allergens)}</span></p>
-                  <div className="stepper" role="group" aria-label={`Quantity of ${item.name}: ${item.quantity}`}>
+                  {item.for ? <p className="meta">For {item.for}, checked against their rules</p> : <div className="stepper" role="group" aria-label={`Quantity of ${item.name}: ${item.quantity}`}>
                     <button aria-label={`One less ${item.name}`} onClick={() => { if (item.quantity === 1) toTop(); setQuantity(item, -1); }}><Icon name="minus" /></button>
                     <button aria-label={`One more ${item.name}`} onClick={() => setQuantity(item, 1)}><Icon name="plus" /></button>
                     <button className="remove" aria-label={`Remove ${item.name}`} onClick={() => { toTop(); setQuantity(item, -item.quantity); }}>Remove</button>
-                  </div>
+                  </div>}
                 </div>
                 <span className="num">{rupees(item.line_total)}</span>
               </li>
@@ -107,6 +109,7 @@ function CartTicket({ cart, approval, left, state, budget, setQuantity, review, 
             <>
               <button className="btn primary wide" aria-disabled={working} onClick={() => run(review)}>Review order</button>
               <p className="meta">Checks price, diet and allergens. Does not order anything yet.</p>
+              <button className="btn quiet" onClick={withFriends}>Order with friends</button>
             </>
           )}
           {state === "expired" && (

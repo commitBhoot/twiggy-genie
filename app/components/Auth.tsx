@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "./api.ts";
 import { Icon, Mark } from "./icons.tsx";
+import { Plate } from "./Plate.tsx";
 import { FoodFields, PersonFields, readProfile } from "./ProfileFields.tsx";
 
 /** A still of the product's one rule, so a visitor sees it before signing up. */
@@ -12,8 +13,8 @@ const SampleTicket = () => (
         <div className="ticket-body">
           <p className="place">Chaat Hub 1</p>
           <ul className="lines">
-            <li><span className="qty">1</span><span>Mysore Masala Dosa</span><span className="num">₹343</span></li>
-            <li><span className="qty">2</span><span>Idli Sambar</span><span className="num">₹572</span></li>
+            <li><Plate name="Mysore Masala Dosa" /><span>1 × Mysore Masala Dosa</span><span className="num">₹343</span></li>
+            <li><Plate name="Idli Sambar" /><span>2 × Idli Sambar</span><span className="num">₹572</span></li>
           </ul>
           <ul className="checks">
             {["No peanut declared", "Vegetarian", "Restaurant is open"].map((c) => <li key={c}><Icon name="check" />{c}</li>)}

@@ -36,6 +36,9 @@ const SCHEMA = [
   `create unique index if not exists groups_open on groups(host_id) where order_id is null`,
   `create table if not exists group_members(group_id text references groups on delete cascade, user_id int references users on delete cascade,
     primary key(group_id, user_id))`,
+  // Save and Skip in the Crave feed
+  `create table if not exists dish_votes(user_id int references users on delete cascade, dish_id text references dishes,
+    liked boolean not null, at timestamptz not null default now(), primary key(user_id, dish_id))`,
   `create table if not exists chats(user_id int primary key references users on delete cascade, state jsonb not null)`,
 ];
 

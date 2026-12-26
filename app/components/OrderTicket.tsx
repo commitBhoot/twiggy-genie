@@ -1,4 +1,5 @@
 import { isActive, rupees, STATUS_NAMES } from "./logic.ts";
+import { Plate } from "./Plate.tsx";
 import type { Order, OrderStatus } from "./types.ts";
 
 const STOPS: OrderStatus[] = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
@@ -42,7 +43,7 @@ export function OrderTicket({ order, cancel, putAway }: { order: Order; cancel: 
           {!cancelled && <Route status={order.status} />}
           <ul className="lines">
             {order.items.map((i) => (
-              <li key={i.dish_id}><span className="qty">{i.quantity}</span><span>{i.name}</span><span className="num">{rupees(i.price * i.quantity)}</span></li>
+              <li key={`${i.eater ?? ""}${i.dish_id}`}><Plate name={i.name} /><span>{i.quantity} × {i.name}{i.for && <span className="meta">For {i.for}</span>}</span><span className="num">{rupees(i.price * i.quantity)}</span></li>
             ))}
           </ul>
           <dl className="prices"><div className="total"><dt>Total</dt><dd>{rupees(order.total)}</dd></div></dl>
