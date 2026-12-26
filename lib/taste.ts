@@ -3,9 +3,11 @@
 import type { User } from "./auth.ts";
 import { charges, CUISINES, search } from "./commerce.ts";
 import { remember } from "./cache.ts";
+import { livePosts, type Post } from "./creators.ts";
 import { q } from "./db.ts";
 import { busyChance, fairPrice } from "./demand.ts";
 import { AppError } from "./errors.ts";
+import { shows, trending, type Short } from "./shorts.ts";
 import { baseName } from "./rank.ts";
 
 export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", "Light", "Filling", "Street food", "Something new"] as const;
@@ -220,21 +222,47 @@ async function judgeAll(user: User, extra: string[], now: Date, max_price?: numb
   const demand = cityDemand(user.city, offers.map((d) => d.price));
   const judged = offers.filter((d) => max_price === undefined || payable(d) <= max_price)
     .map((d) => judge(d, user, taste, slot, weather, popular, demand, day, votes)).sort((a, b) => b.score - a.score);
-  return { found, taste, weather, votes, slot, offers, judged };
+  return { found, taste, weather, votes, slot, offers, judged, day };
 }
 
-/** The Crave feed: one dish at a time, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now. */
-export async function crave(user: User, { craving, saved }: { craving?: Craving; saved?: boolean } = {}, extra: string[] = [], now = new Date()) {
-  const { judged, taste, votes } = await judgeAll(user, extra, now);
+const bargain = (j: Judged) => {
+  const saving = Math.round((j.d.fair ?? 0) - j.d.price);
+  return saving >= 0.1 * j.d.price ? [`About ₹${saving} less than usual for this dish here`] : [];
+};
+/** One well rated dish below its usual price, the same all day for everyone in the city whose rules allow it. */
+function todaysSpecial(judged: Judged[], city: string, day: string) {
+  const good = judged.filter((j) => j.d.rating >= 4.3 && bargain(j).length);
+  const turn = (j: Judged) => shuffle(`${city}${day}${j.d.dish_id}`);
+  const j = (good.length ? good : judged).toSorted((a, b) => (good.length ? 0 : b.d.rating - a.d.rating) || turn(b) - turn(a))[0];
+  return j && show("Today's special", j, [...bargain(j), `Rated ${j.d.rating}`]);
+}
+
+type CraveCard = ReturnType<typeof show> & { saved: boolean; special?: boolean; post?: Omit<Post, "dish_id">; trend?: Short };
+/**
+ * The Crave feed: one dish at a time, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now.
+ * Today's special comes first. Creator posts and trending Shorts go in between, and only on dishes that already passed this person's rules.
+ */
+export async function crave(user: User, { craving, saved }: { craving?: Craving; saved?: boolean } = {}, extra: string[] = [], now = new Date()): Promise<{ dishes: CraveCard[] }> {
+  const [{ judged, taste, votes, day }, posts, trends] = await Promise.all([judgeAll(user, extra, now), saved ? [] : livePosts(user.city), saved ? [] : trending()]);
   const liked = new Set(votes.filter((v) => v.liked).map((v) => v.dish_id));
   const skipped = new Set(votes.filter((v) => !v.liked && v.recent).map((v) => v.dish_id));
-  const list = saved ? judged.filter((j) => liked.has(j.d.dish_id))
-    : distinct(judged.filter((j) => !skipped.has(j.d.dish_id) && (!craving || FITS[craving](j.d, taste)))).slice(0, 20);
-  return { dishes: list.map((j) => {
-    const saving = Math.round((j.d.fair ?? 0) - j.d.price);
-    const cheap = saving >= 0.1 * j.d.price ? [`About ₹${saving} less than usual for this dish here`] : [];
-    return { ...show(craving ?? j.d.cuisine, j, [...cheap, ...j.reasons]), saved: liked.has(j.d.dish_id) };
-  }) };
+  const fits = judged.filter((j) => (saved ? liked.has(j.d.dish_id) : !skipped.has(j.d.dish_id) && (!craving || FITS[craving](j.d, taste))));
+  const card = (j: Judged) => ({ ...show(craving ?? j.d.cuisine, j, [...bargain(j), ...j.reasons]), saved: liked.has(j.d.dish_id) });
+  if (saved) return { dishes: fits.map(card) };
+
+  const best = !craving && todaysSpecial(fits, user.city, day);
+  const special = best ? [{ ...best, saved: liked.has(best.dish_id), special: true }] : [];
+  const shown = new Set(special.map((d) => d.dish_id));
+  const take = (j: Judged | undefined) => (j && !shown.has(j.d.dish_id) && shown.add(j.d.dish_id) ? [card(j)] : []);
+  const hot = trends.filter((t, i) => trends.findIndex((other) => other.about === t.about) === i)
+    .flatMap((trend) => take(fits.find((j) => shows(trend, j.name) && !shown.has(j.d.dish_id))).map((d) => ({ ...d, trend }))).slice(0, 3);
+  const made = posts.flatMap(({ dish_id, ...post }) => take(fits.find((j) => j.d.dish_id === dish_id)).map((d) => ({ ...d, post }))).slice(0, 5);
+  const between = Array.from({ length: 5 }, (_, i) => [...hot.slice(i, i + 1), ...made.slice(i, i + 1)]).flat();
+  const plain = distinct(fits).filter((j) => !shown.has(j.d.dish_id)).slice(0, 20).map(card);
+  // two ordinary dishes, then one with a video
+  const dishes: CraveCard[] = [...special];
+  while (plain.length || between.length) dishes.push(...plain.splice(0, 2), ...between.splice(0, 1));
+  return { dishes };
 }
 
 /**
@@ -242,7 +270,7 @@ export async function crave(user: User, { craving, saved }: { craving?: Craving;
  * With one: the best matches for it. Prices include fees, so a pick never goes over the budget it was chosen for.
  */
 export async function recommend(user: User, { craving, max_price }: { craving?: Craving; max_price?: number } = {}, extra: string[] = [], now = new Date()) {
-  const { found, taste, weather, slot, offers, judged } = await judgeAll(user, extra, now, max_price);
+  const { found, taste, weather, slot, offers, judged, day } = await judgeAll(user, extra, now, max_price);
   const context = { slot: slot.name, weather, evidence: taste.evidence, note: found.results.length ? "" : found.note };
   if (craving) return { title: `${craving} in ${user.city}`, ...context, picks: distinct(judged.filter((j) => FITS[craving](j.d, taste))).slice(0, 8).map((j) => show(craving, j)), specials: [] };
 
@@ -265,5 +293,6 @@ export async function recommend(user: User, { craving, max_price }: { craving?: 
   add("Smart value pick", value, value && [`₹${payable(value.d)} in all, within ₹${budget}`, saving >= 0.1 * value.d.price ? `About ₹${saving} less than usual for this dish here` : "Filling", `Rated ${value.d.rating}`]);
   const specials = distinct([...new Set(offers.map((d) => d.cuisine))].flatMap((cuisine) => judged.filter((j) => j.d.cuisine === cuisine).sort((a, b) => b.quality - a.quality)[0] ?? []))
     .map((j) => show(j.d.cuisine, j, [`Best rated and quickest ${j.d.cuisine} dish near you now`]));
-  return { title: `${slot.name} in ${user.city}`, ...context, picks, specials };
+  const special = todaysSpecial(judged, user.city, day);
+  return { title: `${slot.name} in ${user.city}`, ...context, picks, specials: [...(special ? [special] : []), ...specials] };
 }

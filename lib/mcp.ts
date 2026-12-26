@@ -118,7 +118,7 @@ tool("get_recommendations",
   {
     title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),
     evidence: z.string().describe("How many past orders the picks rest on: none, a little, some, a lot"), note: z.string(),
-    picks: z.array(pick), specials: z.array(pick).describe("Best rated dish of each cuisine nearby"),
+    picks: z.array(pick), specials: z.array(pick).describe("Today's special first, then the best rated dish of each cuisine nearby"),
   },
   ({ user, extra }, args) => recommend(user, args, extra));
 

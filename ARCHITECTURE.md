@@ -52,11 +52,21 @@ reference is unclear. This part is prompt-driven; the safety rules above are not
 
 Status is computed from the time since `placed_at` (`SIM_STAGE_SECONDS` per step), so there is no worker to run or lose.
 
+## Creator posts and trending Shorts
+
+- Both are only extra words on a dish that already passed this person's diet, allergy and city checks (`crave` in `lib/taste.ts`). Being paid for changes the label, never the place in the feed or the checks.
+- Post text is written by strangers, so it is never given to the AI or to MCP clients.
+- "Ordered" comes from saved orders placed after the person added the dish from the post. The creator's own taps and test accounts do not count, and 1 to 4 people is shown as "fewer than 5".
+- Shorts come from the official YouTube Data API and are ordered by YouTube's own view count, because its [rules](https://developers.google.com/youtube/terms/developer-policies) forbid a score of our own. YouTube has no "is a Short" field, so upright videos of up to 3 minutes count.
+- YouTube allows [100 searches a day](https://developers.google.com/youtube/v3/determine_quota_cost). The answer is kept in Postgres and all servers together ask once in 6 hours: 48 searches a day.
+- Instagram's own hashtag search was left out: it needs Meta's app review, and [reels join its results only on 16 February 2027](https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-hashtag/top-media).
+
 ## Known limits
 
 - `open_hours` is not enforced; only `is_open`.
 - Delivery assumes 20 km/h in a straight line; an address without coordinates sits at the city centre.
 - Search and menus come from a copy each server keeps for 30 seconds, so a changed price or a closed kitchen can show that late. The cart, preview and order always read the database.
+- Emails are not verified, so whoever signs up first with an address in `ADMIN_EMAILS` is a reviewer. Nothing checks that a creator owns the linked video; the reviewer has to.
 - Rate limits count per server instance. `/api/eval/token` is open so the graders can use it.
 - See [docs/AUDIT.md](docs/AUDIT.md) for the gap analysis and what is still open.
 - Chat-stated allergen detection is a word list covering English, Hinglish and Hindi.

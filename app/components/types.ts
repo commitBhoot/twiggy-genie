@@ -14,7 +14,18 @@ export type ListedDish = Dish & { restaurant_name?: string };
 export type SearchResults = { results: (Restaurant & { match_count: number; dishes: Dish[] })[] };
 export type Pick = Dish & { kind: string; restaurant_id: string; restaurant_name: string };
 export type Suggestions = { title: string; picks: Pick[] };
-export type CraveDish = Pick & { cuisine: string; saved: boolean };
+export type CraveDish = Pick & {
+  cuisine: string; saved: boolean; special?: boolean;
+  /** A creator's own video. `brand` is set when it was paid for. */
+  post?: { id: number; handle: string; url: string; line: string; brand: string | null };
+  /** One of the most viewed YouTube Shorts of the week about this dish. */
+  trend?: { id: string; channel: string; views: number; paid: boolean };
+};
+export type CreatorPost = {
+  id: number; status: "pending" | "approved" | "rejected"; handle: string; url: string; line: string; brand: string | null;
+  dish: string; restaurant: string; city: string; opened: string; ordered: string;
+};
+export type CreatorPage = { reviewer: boolean; mine: CreatorPost[]; review: CreatorPost[] };
 export type DishDetails = {
   dish: Dish; restaurant: Restaurant; allowed: boolean; blocked_reasons: string[]; ingredients: null; alternatives: Dish[];
 };

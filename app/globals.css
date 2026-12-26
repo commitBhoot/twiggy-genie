@@ -212,9 +212,11 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .chutney { background: #33582f; color: #f7f5e6; --strong: #f7f5e6; --on-strong: #22391f; --soft: #4a7344; }
 .beet { background: #7a2743; color: #fbeef0; --strong: #fbeef0; --on-strong: #4d142a; --soft: #96415e; }
 .tamarind { background: #6a3420; color: #fbf0e4; --strong: #fbf0e4; --on-strong: #45200f; --soft: #854c36; }
-.crave-plate { container-type: size; display: grid; flex: 1; place-items: center; min-height: 0; margin: 16px; }
+.crave-plate { container-type: size; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1; place-items: center; min-height: 0; margin: 16px; }
 .crave-plate .plate { width: min(100cqw, 100cqh, 460px); }
 .crave-plate .photo { width: min(100%, 640px); height: 100%; aspect-ratio: auto; border-radius: 16px; }
+.crave-plate iframe { width: min(100cqw, 56.25cqh); min-width: 200px; height: 100%; min-height: 200px; border: 0; border-radius: 16px; }
+.crave-label { display: inline-block; margin: 0 8px 4px 0; padding: 4px 12px; border-radius: 8px; background: var(--strong); color: var(--on-strong); font-size: 14px; line-height: 20px; font-weight: 500; }
 .crave-info { display: grid; gap: 4px; width: min(100%, 560px); margin: 0 auto; padding: 0 24px 24px; font-size: 16px; line-height: 24px; }
 .crave-kind { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .crave-kind .diet, .crave-kind .diet svg { color: inherit; }
@@ -375,6 +377,8 @@ dialog[open] { animation: rise 200ms var(--ease); }
 .modal header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .modal h2 { font: 500 28px/36px var(--serif); overflow-wrap: anywhere; }
 .modal header .btn { margin: -4px -8px 0 0; }
+.find { display: flex; gap: 8px; }
+.posts li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .modal h3 { font: 500 20px/28px var(--serif); }
 .modal code { font: 13px/20px var(--mono); overflow-wrap: anywhere; }
 .modal .token { padding: 12px; border-radius: 8px; background: var(--raised); }

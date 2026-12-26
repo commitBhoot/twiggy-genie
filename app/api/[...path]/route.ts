@@ -4,6 +4,7 @@ import { endOrderInChat, loadChat, resetChat, runAgent } from "../../../lib/agen
 import { audited, metrics } from "../../../lib/audit.ts";
 import * as auth from "../../../lib/auth.ts";
 import * as shop from "../../../lib/commerce.ts";
+import * as creators from "../../../lib/creators.ts";
 import * as group from "../../../lib/group.ts";
 import * as taste from "../../../lib/taste.ts";
 import { AppError } from "../../../lib/errors.ts";
@@ -102,6 +103,19 @@ async function route(request: Request, path: string[]): Promise<Response> {
   if (is("POST", "crave/vote")) {
     const { dish_id, liked } = z.object({ dish_id: z.string(), liked: z.boolean().nullable() }).parse(await body());
     await taste.vote(user, dish_id, liked);
+    return Response.json({ ok: true });
+  }
+  if (a === "creator") {
+    const id = () => z.coerce.number().int().min(1).max(2 ** 31 - 1).parse(c);
+    if (is("GET", "creator/posts")) return Response.json(await creators.creatorPage(user));
+    if (is("POST", "creator/posts")) {
+      rateLimit(`post:${user.id}`, 10);
+      return Response.json(await creators.addPost(user, await body()));
+    }
+    if (is("POST", "creator/posts/*/review")) await creators.reviewPost(user, id(), z.object({ approve: z.boolean() }).parse(await body()).approve);
+    else if (is("POST", "creator/posts/*/seen")) await creators.seen(user, id(), z.object({ did: z.enum(["open", "add"]) }).parse(await body()).did);
+    else if (is("DELETE", "creator/posts/*")) await creators.removePost(user, id());
+    else throw new AppError("Unknown endpoint", 404, "NOT_FOUND");
     return Response.json({ ok: true });
   }
   if (is("GET", "taste")) return Response.json({ ...(await taste.tasteProfile(user)), trends: await taste.popularNow(user.city) });

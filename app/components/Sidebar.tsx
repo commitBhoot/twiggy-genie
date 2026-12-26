@@ -4,7 +4,7 @@ import type { Order, User } from "./types.ts";
 
 export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, onReorder, onView, onLogout }: {
   user: User; orders: Order[]; open: boolean; inert: boolean; busy: boolean; onClose: () => void; onNewChat: () => void;
-  onReorder: (order: Order) => void; onView: (view: "profile" | "taste" | "metrics" | "connect") => void; onLogout: () => void;
+  onReorder: (order: Order) => void; onView: (view: "profile" | "taste" | "metrics" | "connect" | "creator") => void; onLogout: () => void;
 }) {
   return (
     <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Profile and orders" inert={inert} id="sidebar">
@@ -47,9 +47,10 @@ export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, o
       <nav aria-label="Account">
         <button onClick={() => onView("profile")}><Icon name="user" />{user.name}</button>
         <button onClick={() => onView("taste")}><Icon name="heart" />Your taste</button>
+        <button onClick={() => onView("creator")}><Icon name="link" />Creator posts</button>
         <button onClick={() => onView("metrics")}><Icon name="shield" />Safety record</button>
         <button onClick={() => onView("connect")}><Icon name="plug" />Connect an AI client</button>
-        <a href="/credits"><Icon name="image" />Photo credits</a>
+        <a href="/credits"><Icon name="image" />Photo and video credits</a>
         <button onClick={onLogout}><Icon name="exit" />Log out</button>
       </nav>
     </aside>

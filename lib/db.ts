@@ -41,6 +41,15 @@ const SCHEMA = [
   `create table if not exists dish_votes(user_id int references users on delete cascade, dish_id text references dishes,
     liked boolean not null, at timestamptz not null default now(), primary key(user_id, dish_id))`,
   `create table if not exists chats(user_id int primary key references users on delete cascade, state jsonb not null)`,
+  // brand is set when the post was paid for, and is always shown
+  `create table if not exists creator_posts(id serial primary key, user_id int not null references users on delete cascade, dish_id text not null references dishes,
+    handle text not null, url text not null, line text not null, brand text, status text not null default 'pending' check (status in ('pending','approved','rejected')),
+    created_at timestamptz not null default now())`,
+  `create unique index if not exists creator_posts_url on creator_posts(url) where status <> 'rejected'`,
+  `create table if not exists post_events(post_id int references creator_posts on delete cascade, user_id int references users on delete cascade,
+    did text not null check (did in ('open','add')), at timestamptz not null default now(), primary key(post_id, user_id, did))`,
+  // what was last fetched from outside, shared by all servers
+  `create table if not exists feeds(name text primary key, asked_at timestamptz not null, got_at timestamptz, videos jsonb not null default '[]')`,
 ];
 
 async function connect(): Promise<Query> {

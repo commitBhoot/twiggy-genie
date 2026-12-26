@@ -3,6 +3,7 @@ import { useVoice } from "../voice/useVoice";
 import { api, ApiError } from "./api.ts";
 import { Chat } from "./Chat.tsx";
 import { Crave } from "./Crave.tsx";
+import { CreatorModal } from "./Creator.tsx";
 import { Composer, EMPTY, withTranscript, type Draft } from "./Composer.tsx";
 import { Ask, ConnectModal, MetricsModal, ProfileModal, TasteModal, type Question } from "./Dialogs.tsx";
 import { DishModal, type DishActions } from "./DishCard.tsx";
@@ -16,7 +17,7 @@ import type { Suggestions, User } from "./types.ts";
 import { useChat } from "./useChat.ts";
 import { useTicket } from "./useTicket.ts";
 
-type View = "profile" | "taste" | "metrics" | "connect" | null;
+type View = "profile" | "taste" | "metrics" | "connect" | "creator" | null;
 type Tab = keyof typeof TABS;
 const TABS = { food: "Food", genie: "Genie", crave: "Crave", group: "Group" };
 
@@ -138,7 +139,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
             </>
           )}
           {tab === "food" && <Food {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
-          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} />}
+          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} onCreate={() => setView("creator")} />}
           {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>
@@ -160,6 +161,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
       {view === "profile" && <ProfileModal user={user} onClose={() => setView(null)} onSaved={() => { ticket.voidApproval(); reload(); ticket.refresh(); }} />}
       {view === "taste" && <TasteModal onClose={() => setView(null)} onForgotten={() => api<Suggestions>("recommendations").then(setSuggestions, fail)} />}
       {view === "metrics" && <MetricsModal onClose={() => setView(null)} />}
+      {view === "creator" && <CreatorModal onClose={() => setView(null)} />}
       {view === "connect" && <ConnectModal onClose={() => setView(null)} />}
     </div>
   );
