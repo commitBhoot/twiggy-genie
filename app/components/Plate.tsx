@@ -1,6 +1,7 @@
-// Every dish in the dataset, drawn from above on a steel plate. The dataset has no photos, so these stand in for them
-// and say nothing about ingredients or allergens. All coordinates live on a 320 x 326 plate.
-import type { ReactNode } from "react";
+// Dish pictures. The dataset has none, so these are free photos of the dish, with a drawing of every dish on a steel plate
+// behind them. Neither says anything about ingredients or allergens. All coordinates live on a 320 x 326 plate.
+import { useState, type ReactNode } from "react";
+import photos from "../../data/photos.json";
 
 type P = [number, number];
 /** Even, natural looking spread that is the same on every render. */
@@ -127,14 +128,23 @@ function Biryani({ children }: { children: ReactNode }) {
   );
 }
 
-/** `name` may carry a size, as in "Masala Dosa (Special)". A dish we have not drawn gets an empty plate. */
-export const Plate = ({ name }: { name: string }) => (
+const Drawing = ({ dish }: { dish: string }) => (
   <svg className="plate" viewBox="0 0 326 326" aria-hidden="true">
     <circle cx="166" cy="172" r="150" opacity="0.16" /><circle cx="160" cy="160" r="152" fill="#c3cacb" /><circle cx="160" cy="160" r="146" fill="#e6eaea" />
     <circle cx="160" cy="160" r="128" fill="#b7bfc0" /><circle cx="160" cy="160" r="125" fill="#d9dede" />
-    {PLATES[name.replace(/ \(.*$/, "")]?.()}
+    {PLATES[dish]?.()}
   </svg>
 );
+
+/** A photo of the dish, or its drawing where no free photo is a true match or the photo will not load. `name` may carry a size, as in "Masala Dosa (Special)". */
+export function Plate({ name, large }: { name: string; large?: boolean }) {
+  const dish = name.replace(/ \(.*$/, "");
+  const [broken, setBroken] = useState("");
+  if (!(dish in photos) || broken === dish) return <Drawing dish={dish} />;
+  const file = dish.toLowerCase().replaceAll(" ", "-");
+  // the dish is always named next to it, so a screen reader needs no second mention
+  return <img className="plate photo" src={`/food/${file}${large ? "" : "-small"}.webp`} alt="" loading="lazy" decoding="async" onError={() => setBroken(dish)} />;
+}
 
 /** The colour behind a plate, by cuisine. */
 const FIELD: Record<string, string> = {

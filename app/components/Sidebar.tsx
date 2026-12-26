@@ -49,6 +49,7 @@ export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, o
         <button onClick={() => onView("taste")}><Icon name="heart" />Your taste</button>
         <button onClick={() => onView("metrics")}><Icon name="shield" />Safety record</button>
         <button onClick={() => onView("connect")}><Icon name="plug" />Connect an AI client</button>
+        <a href="/credits"><Icon name="image" />Photo credits</a>
         <button onClick={onLogout}><Icon name="exit" />Log out</button>
       </nav>
     </aside>

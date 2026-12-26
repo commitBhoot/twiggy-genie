@@ -82,7 +82,7 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
           return (
             <li key={r.restaurant_id}>
               <button id={r.restaurant_id} onClick={() => setRestaurantId(r.restaurant_id)}>
-                <span className={`place-top ${fieldOf(r.cuisine)}`}><Plate name={dish.name} /></span>
+                <span className={`place-top ${fieldOf(r.cuisine)}`}><Plate name={dish.name} large /></span>
                 <span className="place-name"><b>{r.name}</b><span className="num">Rated {r.rating}</span></span>
                 <span className="meta">{r.cuisine}</span>
                 <span className="meta">{dish.name}, {rupees(dish.price)}, {dish.eta_minutes} min</span>
@@ -91,9 +91,12 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
           );
         })}
       </ul>
+      <PhotoNote />
     </section>
   );
 }
+
+const PhotoNote = () => <p className="meta">Photos show the dish, not this restaurant’s own plate. <a className="link" href="/credits">Photo credits</a></p>;
 
 type MenuData = { restaurant: Restaurant; dishes: Dish[]; hidden_for_your_diet_or_allergies: number };
 
@@ -114,6 +117,7 @@ function Menu({ id, user, back, fail, less, add, open, inCart }: DishActions & {
           </div>
           {!menu.restaurant.is_open && <p className="warn"><Icon name="alert" />Closed right now</p>}
           <p>{menu.dishes.length} dishes you can eat{hidden > 0 && `. ${hidden} more are hidden because they do not fit your diet or allergies`}</p>
+          <PhotoNote />
           <ul className="group-menu">
             {[...menu.dishes].sort((a, b) => b.rating - a.rating).map((d) => (
               <MenuRow key={d.dish_id} dish={d} count={inCart(d.dish_id)} open={() => open(d.dish_id)} change={(by) => (by > 0 ? add(d) : less(d))} />

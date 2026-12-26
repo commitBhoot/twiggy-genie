@@ -60,7 +60,7 @@ export function Crave({ user, add, open, inCart, fail }: DishActions & { user: U
             const count = inCart(d.dish_id);
             return (
               <li key={d.dish_id} className={`crave-dish ${fieldOf(d.cuisine)}`}>
-                <div className="crave-plate"><Plate name={d.name} /></div>
+                <div className="crave-plate"><Plate name={d.name} large /></div>
                 <div className="crave-info">
                   <p className="crave-kind"><DietMark type={d.veg_type} jain={d.jain_friendly} /><span>{d.cuisine}, {i + 1} of {dishes.length}</span></p>
                   <h3><button className="link" onClick={() => open(d.dish_id)}>{d.name}</button></h3>

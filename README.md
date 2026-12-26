@@ -59,7 +59,7 @@ Runs in any browser, on a computer or a phone, in light and dark.
 - **Group**: a link friends use to add their own food, checked against their own rules
 
 Nobody is offered a dish that breaks their own diet or allergy rules. All four fill the same ticket, and only its Approve button or a typed yes places the order.
-The food pictures are drawings (`app/components/Plate.tsx`), because the dataset has no photos.
+The dataset has no photos. 43 of the 46 dishes use free ones from Wikimedia Commons, credited at `/credits` and in `data/photos.json`; they show the dish, not that restaurant's plate. Three dishes with no true match are drawn (`app/components/Plate.tsx`).
 
 ## Commerce API
 
