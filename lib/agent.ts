@@ -9,7 +9,7 @@ import { HIGH_VALUE, isYes, statedAllergens, statedCap, statedEta } from "./guar
 import { buildServer } from "./mcp.ts";
 
 type Message = { role: string; content: string | null; tool_calls?: any[]; tool_call_id?: string };
-export type Pending = { id: string; total: number; turn: number; yes: number };
+export type Pending = { id: string; total: number; turn: number; yes: number; second?: string };
 export type ChatState = { messages: Message[]; turn: number; pending: Pending | null; avoid: string[]; cap?: number | null; eta?: number | null };
 export type Emit = (event: Record<string, unknown>) => void;
 
@@ -30,8 +30,10 @@ export function onUserMessage(state: ChatState, text: string, via?: "voice") {
   state.avoid = [...new Set([...state.avoid, ...statedAllergens(text)])];
   state.cap = statedCap(text) ?? state.cap;
   state.eta = statedEta(text) ?? state.eta;
+  // a yes repeated because Genie's reply failed answers no new question, so it must not count twice
+  const asked = state.messages.at(-1)?.role === "assistant";
   // speech can be misheard, so a spoken yes never counts as approval
-  if (state.pending) state.pending.yes = isYes(text) && via !== "voice" ? state.pending.yes + 1 : 0;
+  if (state.pending) state.pending.yes = isYes(text) && via !== "voice" ? state.pending.yes + Number(asked) : 0;
   state.messages.push({ role: "user", content: text });
 }
 
@@ -158,7 +160,7 @@ async function reply(user: User, text: string, emit: Emit, via?: "voice") {
   const started = Date.now();
   const state = await loadChat(user.id);
   onUserMessage(state, text, via);
-  if (state.pending?.yes === 1 && state.pending.total > HIGH_VALUE) await recordFirstApproval(user, state.pending.id);
+  if (state.pending?.yes && !state.pending.second && state.pending.total > HIGH_VALUE) state.pending.second = await recordFirstApproval(user, state.pending.id);
   // saved before calling the model, so a stated allergy survives a failed turn
   await saveChat(user.id, state);
 
@@ -171,7 +173,7 @@ async function reply(user: User, text: string, emit: Emit, via?: "voice") {
     return { type: "function", function: { name: t.name, description: t.description, parameters } };
   });
   const history = (await listOrders(user, 3))
-    .map((o) => `${o.items.map((i) => `${i.quantity}x ${i.name} (${i.dish_id})`).join(", ")} from ${o.restaurant}`)
+    .map((o) => `${o.items.map((i) => `${i.quantity}x ${i.name} (${i.dish_id})`).join(", ")} from ${o.restaurant}, order ${o.order_id}`)
     .join("; ");
 
   const usage = { prompt_tokens: 0, completion_tokens: 0 };
@@ -206,7 +208,7 @@ async function reply(user: User, text: string, emit: Emit, via?: "voice") {
           await audit(user.id, name, "APPROVAL_REQUIRED");
         } else {
           // approval comes from the gate, never the model; the model may tighten a limit the user stated but not loosen it
-          if (name === "place_order") args.confirm_high_value = state.pending!.total > HIGH_VALUE;
+          if (name === "place_order") args = { confirmation_id: state.pending!.second ?? state.pending!.id, confirm_high_value: state.pending!.total > HIGH_VALUE };
           if (name === "preview_order") {
             state.pending = null;
             const stricter = (...limits: unknown[]) => {

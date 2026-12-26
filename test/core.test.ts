@@ -104,8 +104,9 @@ test("above 2000 rupees needs a second confirmation", async () => {
   const preview = await call("preview_order");
   assert.ok(preview.above_2000);
   assert.equal(preview.approvals_needed, 2);
-  assert.match((await call("place_order", { confirmation_id: preview.confirmation_id })).error, /2000/);
-  const order = await call("place_order", { confirmation_id: preview.confirmation_id, confirm_high_value: true });
+  const refused = await call("place_order", { confirmation_id: preview.confirmation_id });
+  assert.match(refused.error, /2000/);
+  const order = await call("place_order", { confirmation_id: refused.error.match(/cnf_\w+/)[0], confirm_high_value: true });
   assert.equal(order.status, "PLACED");
 });
 
@@ -121,8 +122,13 @@ test("Genie cannot order without a later yes, and needs two above 2000", async (
   assert.deepEqual(state.avoid, ["peanut"]);
   state.pending = { id: "c1", total: 2500, turn: state.turn, yes: 0 };
   assert.ok(orderGate(state, "c1"), "same turn as the preview");
+  const genie = () => state.messages.push({ role: "assistant", content: "Shall I place it?" });
+  genie();
   onUserMessage(state, "yes");
   assert.match(orderGate(state, "c1")!, /one more time/);
+  onUserMessage(state, "yes");
+  assert.match(orderGate(state, "c1")!, /one more time/, "the reply failed, so the second question was never asked");
+  genie();
   onUserMessage(state, "yes");
   assert.equal(orderGate(state, "c1"), null);
   assert.match(orderGate(state, "c1b")!, /Copy it exactly/, "a miscopied id is refused");

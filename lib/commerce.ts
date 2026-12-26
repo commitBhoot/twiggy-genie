@@ -259,12 +259,12 @@ export async function previewOrder(user: User, limits: Limits = {}, extra: strin
     throw new AppError(`Delivery takes about ${cart.eta_minutes} minutes, longer than the ${limits.max_eta_minutes} asked for`, 409, "TOO_SLOW");
   }
   // short, because models miscopy long ids; it only works for this user, once, for 5 minutes
-  const id = `cnf_${randomBytes(6).toString("hex")}`;
+  const id = newConfirmation();
   await q(`insert into confirmations(id, user_id, session, cart_hash, total, expires_at)
     values($1,$2,$3,$4,$5, now() + make_interval(mins => $6))
     on conflict (user_id) where used_at is null
     do update set id = excluded.id, session = excluded.session, cart_hash = excluded.cart_hash, total = excluded.total,
-      expires_at = excluded.expires_at, approvals = 0`,
+      expires_at = excluded.expires_at, second_id = null`,
     [id, user.id, user.session, hash, cart.total, CONFIRM_MINUTES]);
   const others = lines.filter((l) => l.eater_id !== user.id);
   const yours = others.length ? " in your dishes" : "";
@@ -286,15 +286,21 @@ export async function previewOrder(user: User, limits: Limits = {}, extra: strin
   };
 }
 
+const newConfirmation = () => `cnf_${randomBytes(6).toString("hex")}`;
 const LIVE = "id=$1 and user_id=$2 and session=$3 and used_at is null and expires_at > now()";
 
-/** Records the first of the two approvals an order above ₹2,000 needs. */
-export async function recordFirstApproval(user: User, confirmationId: string) {
-  await q(`update confirmations set approvals = 1 where ${LIVE}`, [confirmationId, user.id, user.session]);
+/**
+ * Records the first of the two approvals an order above ₹2,000 needs, and returns the id that gives the second.
+ * That id exists only in the answer to the first, so a burst of identical requests can never be both.
+ */
+export async function recordFirstApproval(user: User, confirmationId: string): Promise<string | undefined> {
+  const [row] = await q(`update confirmations set second_id = coalesce(second_id, $4) where ${LIVE} returning second_id`,
+    [confirmationId, user.id, user.session, newConfirmation()]);
+  return row?.second_id;
 }
 
 const orderFrom = async (user: User, confirmationId: string): Promise<string | undefined> =>
-  (await q("select id from orders where confirmation_id=$1 and user_id=$2", [confirmationId, user.id]))[0]?.id;
+  (await q("select o.id from confirmations c join orders o on o.confirmation_id = c.id where (c.id=$1 or c.second_id=$1) and c.user_id=$2", [confirmationId, user.id]))[0]?.id;
 
 export async function placeOrder(user: User, confirmationId: string, secondApproval = false, extra: string[] = []) {
   try {
@@ -310,12 +316,14 @@ async function placeOnce(user: User, confirmationId: string, secondApproval: boo
   const { cart, hash } = await checkedCart(user, extra);
   const invalid = () => new AppError(
     "Confirmation id is invalid, expired, already used, or the cart changed. Call preview_order again and re-confirm with the user", 409, "BAD_CONFIRMATION");
-  const [live] = await q(`select approvals from confirmations where ${LIVE} and cart_hash=$4`, [confirmationId, user.id, user.session, hash]);
+  const [live] = await q(`select id from confirmations where ${LIVE.replace("id=$1", "(id=$1 or second_id=$1)")} and cart_hash=$4`,
+    [confirmationId, user.id, user.session, hash]);
   if (!live) throw invalid();
-  // the first call can never place a large order, whatever flags the client sends
-  if (cart.total > HIGH_VALUE && (live.approvals < 1 || !secondApproval)) {
-    await recordFirstApproval(user, confirmationId);
-    throw new AppError(`Total ₹${cart.total} is above ₹${HIGH_VALUE}. Ask the user a second time, then retry with confirm_high_value=true`, 409, "SECOND_APPROVAL_REQUIRED");
+  // the first id can never place a large order, whatever flags the client sends
+  if (cart.total > HIGH_VALUE && (live.id === confirmationId || !secondApproval)) {
+    const second = await recordFirstApproval(user, live.id);
+    if (!second) throw invalid();
+    throw new AppError(`Total ₹${cart.total} is above ₹${HIGH_VALUE}. Ask the user a second time. If they agree, call again with confirmation_id=${second} and confirm_high_value=true`, 409, "SECOND_APPROVAL_REQUIRED");
   }
   const id = `ord_${randomUUID().slice(0, 8)}${Date.now().toString(36)}`;
   const items = cart.items.map(({ dish_id, name, quantity, price, ...i }) => ({ dish_id, name, quantity, price, ...(i.eater && { for: i.for, eater: i.eater }) }));
@@ -328,7 +336,7 @@ async function placeOnce(user: User, confirmationId: string, secondApproval: boo
     closed as (update groups set order_id=$5 where host_id=$2 and order_id is null and exists (select 1 from used))
     insert into orders(id, user_id, restaurant_id, items, total, address, eta_minutes, confirmation_id)
     select $5::text, $2::int, $6::text, $7::jsonb, $8::int, $9::text, $10::int, id from used returning id`,
-    [confirmationId, user.id, user.session, hash, id, cart.restaurant!.restaurant_id, JSON.stringify(items), cart.total, user.address, cart.eta_minutes,
+    [live.id, user.id, user.session, hash, id, cart.restaurant!.restaurant_id, JSON.stringify(items), cart.total, user.address, cart.eta_minutes,
       cart.items.reduce((n, i) => n + i.quantity, 0)]);
   if (!placed.length) throw invalid();
   return trackOrder(user, id);
@@ -339,7 +347,9 @@ export async function approveOrder(user: User, confirmationId: string, step: num
   try {
     return { status: "ORDER_PLACED", order: await placeOrder(user, confirmationId, step === 2, extra) };
   } catch (error) {
-    if (step === 1 && error instanceof AppError && error.code === "SECOND_APPROVAL_REQUIRED") return { status: "AWAITING_SECOND_APPROVAL" };
+    if (step === 1 && error instanceof AppError && error.code === "SECOND_APPROVAL_REQUIRED") {
+      return { status: "AWAITING_SECOND_APPROVAL", confirmation_id: await recordFirstApproval(user, confirmationId) };
+    }
     if (error instanceof AppError && error.code === "ALREADY_PLACED") return { status: "ORDER_PLACED", order: await trackOrder(user, (await orderFrom(user, confirmationId))!) };
     throw error;
   }

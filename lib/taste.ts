@@ -94,7 +94,7 @@ export const MIN_PEOPLE = 5;
 
 /** Dishes several different people in the city ordered at this time of day in the last 30 days. Test accounts do not count. */
 export async function cityTrends(city: string, now = new Date()) {
-  // shortcut: reads up to 5000 recent orders per call; keep running totals once a city passes that
+  // shortcut: reads up to 5000 recent orders; keep running totals once a city passes that
   const orders = await q(`select o.user_id, o.items, o.placed_at from orders o
     join restaurants r on r.id = o.restaurant_id join users u on u.id = o.user_id
     where r.city=$1 and o.cancelled_at is null and o.placed_at > now() - interval '30 days' and u.email not like '%@eval.invalid'
@@ -112,6 +112,18 @@ export async function cityTrends(city: string, now = new Date()) {
   const dishes = [...people].filter(([, who]) => who.size >= MIN_PEOPLE).map(([name, who]) => ({ name, people: who.size }))
     .sort((a, b) => b.people - a.people).slice(0, 5);
   return { city, slot, dishes, note: dishes.length ? "" : `Not enough real orders in ${city} at this time of day to call anything popular yet.` };
+}
+
+const trends = new Map<string, { until: number; found: ReturnType<typeof cityTrends> }>();
+/** What is popular, worked out at most once in 5 minutes per city: every opening of the app asks for it. */
+export function popularNow(city: string, now = new Date()) {
+  const key = `${city} ${slotAt(now).name}`;
+  const known = trends.get(key);
+  if (known && known.until > Date.now()) return known.found;
+  const found = cityTrends(city, now);
+  trends.set(key, { until: Date.now() + 300_000, found });
+  found.catch(() => trends.delete(key));
+  return found;
 }
 
 type Weather = { temperature: number; raining: boolean };
@@ -204,7 +216,7 @@ const payable = (d: Offer) => { const c = charges(d.price); return d.price + c.d
 /** Every dish this user can safely order now, best first. */
 async function judgeAll(user: User, extra: string[], now: Date, max_price?: number) {
   const [found, taste, trends, weather, bands, votes] = await Promise.all([
-    search(user, { limit: 1000, dishes_each: 1000 }, extra), tasteProfile(user, now), cityTrends(user.city, now), cityWeather(user),
+    search(user, { limit: 1000, dishes_each: 1000 }, extra), tasteProfile(user, now), popularNow(user.city, now), cityWeather(user),
     q<{ id: string; price_band: number }>("select id, price_band from restaurants where city=$1", [user.city]), votesOf(user),
   ]);
   const slot = slotAt(now);

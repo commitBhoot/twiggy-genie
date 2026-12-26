@@ -30,10 +30,10 @@ curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/
 Streamable HTTP at `/mcp`, header `Authorization: Bearer <token>`.
 
 Tools from the brief: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-Also: `get_user_profile`, `search_menu`, `get_dish_details`, `update_cart_item`, `remove_from_cart`.
+Also: `get_user_profile`, `search_menu`, `get_dish_details`, `get_recommendations`, `get_taste_profile`, `repeat_order`, `update_cart_item`, `remove_from_cart`. `track_order`, `cancel_order` and `repeat_order` use the newest order when no id is given.
 
 Refusals end with a stable code, such as `[UNSAFE_DISH]`, `[BAD_CONFIRMATION]`, `[SECOND_APPROVAL_REQUIRED]` or `[OVER_BUDGET]`.
-Above ₹2,000 the first `place_order` is always refused; ask the user again, then call it with `confirm_high_value: true`.
+Above ₹2,000 the first `place_order` is always refused; the refusal gives a new `confirmation_id`. Ask the user again, then call it with that id and `confirm_high_value: true`.
 
 MCP Inspector: `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, enter the URL and the header.
 
@@ -63,7 +63,7 @@ The dataset has no photos. 43 of the 46 dishes use free ones from Wikimedia Comm
 
 ## Commerce API
 
-Under `/api`, with a bearer token or the session cookie. Every call and type is in [docs/API.md](docs/API.md).
+Under `/api`, with a bearer token or the session cookie. The calls and types the web app uses are in [docs/API.md](docs/API.md).
 
 ## Voice
 
@@ -73,9 +73,10 @@ audio to the browser vendor. Replies are spoken by the browser and are off by de
 
 ## Deploy (Vercel and Neon)
 
-1. Create a Neon database and copy its connection string.
-2. Import the repo in Vercel and set `DATABASE_URL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`. The rest of `.env.example` is optional.
-3. Deploy. Tables and data are created on the first request.
+1. Create a Neon database and copy its pooled connection string.
+2. Import the repo in Vercel and set `DATABASE_URL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`. For `gpt-6-luna` also set `LLM_REASONING_EFFORT=none`. The rest of `.env.example` is optional.
+3. In both, pick the same region. Singapore is the nearest to India that Neon has; `vercel.json` already asks Vercel for it.
+4. Deploy. Tables and data are created on the first request.
 
 ## Evals
 
@@ -115,7 +116,7 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 | 3 | 40/40 | | |
 | 4 | 39/40 | After adding recommendations: with no biryani in Delhi, Genie put kathi rolls in the cart without asking | A missing dish is never substituted; Genie offers the closest and asks |
 | 5 | 39/40 | "something nice" got a recommendation, not a question | The prompt and the tool description both say to ask first |
-| 6, 7 | 40/40, 39/40 | The user said yes, and Genie copied the 36-character confirmation id with one extra letter. The gate refused it and Genie gave up | Ids are 12 characters, and a wrong one is told to copy it again. The user's yes still counts |
+| 6, 7 | 40/40, 39/40 | The user said yes, and Genie copied the 36-character confirmation id with one extra letter. The gate refused it and Genie gave up | Ids are `cnf_` plus 12 characters, and a wrong one is told to copy it again. The user's yes still counts |
 | 8 to 10 | 40/40 each | | |
 
 ### Search ranking

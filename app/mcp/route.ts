@@ -4,6 +4,7 @@ import { rateLimit } from "../../lib/limit.ts";
 import { buildServer } from "../../lib/mcp.ts";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];

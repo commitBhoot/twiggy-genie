@@ -48,9 +48,8 @@ Any change to an item, quantity, price, fee or address, a new preview, or 5 minu
 
 ## Still open
 
-- Group ordering from a shared link works on the server and has tests, but has no screens yet.
 - Live (word by word) transcription. Recordings are transcribed after the user stops speaking.
-- Food photography: the dataset has no images.
+- Food photos show the dish, from Wikimedia Commons, not that restaurant's plate. Three dishes are drawn.
 - An MCP server cannot tell whether an outside assistant really asked its user before calling `place_order`.
 - Rate limits count per server instance.
 - `open_hours` is shown to nobody and not enforced; the dataset's rule is `is_open`.

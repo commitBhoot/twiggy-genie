@@ -135,14 +135,14 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
 
   async function approve() {
     if (!approval) return;
-    const { step, preview: { confirmation_id, total } } = approval;
+    const { step, second, preview: { confirmation_id, total } } = approval;
     try {
-      const result = await inOrder(() => api<{ status: string; order?: Order }>("orders/approve", "POST", { confirmation_id, step }));
+      const result = await inOrder(() => api<{ status: string; confirmation_id?: string; order?: Order }>("orders/approve", "POST", { confirmation_id: second ?? confirmation_id, step }));
       if (result.order) {
         note(`You approved ${rupees(total)}. Order placed with ${result.order.restaurant}`);
         placed(result.order);
       } else {
-        setApproval((a) => (a?.preview.confirmation_id === confirmation_id ? { ...a, step: 2 } : a));
+        setApproval((a) => (a?.preview.confirmation_id === confirmation_id ? { ...a, step: 2, second: result.confirmation_id } : a));
         announce(`First approval given. ${rupees(total)} is above ₹2,000, so approve a second time to order.`);
       }
     } catch (e) {

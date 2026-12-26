@@ -24,7 +24,8 @@ const SCHEMA = [
     items jsonb not null, total int not null, address text not null, eta_minutes int not null,
     placed_at timestamptz not null default now(), cancelled_at timestamptz)`,
   `alter table confirmations add column if not exists session text not null default ''`,
-  `alter table confirmations add column if not exists approvals int not null default 0`,
+  // the id of the second approval of a large order, made when the first one is given
+  `alter table confirmations add column if not exists second_id text unique`,
   `alter table orders add column if not exists confirmation_id text unique`,
   `create table if not exists audit_log(id bigserial primary key, user_id int references users on delete cascade,
     action text not null, code text not null, ms int not null default 0, at timestamptz not null default now())`,
@@ -46,7 +47,8 @@ async function connect(): Promise<Query> {
   let q: Query;
   if (process.env.DATABASE_URL) {
     const { default: pg } = await import("pg");
-    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
+    // one stuck query must not hold a connection, or everyone waiting for it, forever. Timed here, as Neon's pooler refuses statement_timeout
+    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 10_000, query_timeout: 10_000 });
     pool.on("error", (error) => console.error("idle database connection dropped", error));
     q = async (sql, params) => (await pool.query(sql, params)).rows;
   } else {

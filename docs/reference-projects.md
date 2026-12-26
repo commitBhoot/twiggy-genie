@@ -142,7 +142,7 @@ The owner's load test queued 20,000 people at one Postgres and four server proce
 - Undo when the restaurant refuses: [OrderApprovalSaga.java](https://github.com/mcartagena/microservices-clean-architecture/blob/404a03432e42d3b770e90ae3224a685d4c19e410/food-ordering-system/order-service/order-domain/order-application-service/src/main/java/com/food/ordering/system/order/service/domain/OrderApprovalSaga.java)
 - A repeated payment request is recognised and answered again: [PaymentRequestHelper.java](https://github.com/mcartagena/microservices-clean-architecture/blob/404a03432e42d3b770e90ae3224a685d4c19e410/food-ordering-system/payment-service/payment-domain/payment-application-service/src/main/java/com/food/ordering/system/payment/service/domain/PaymentRequestHelper.java)
 
-**What Twiggy can learn.** The payment service re-sends its earlier answer when asked twice. That is the right behaviour for a retry, and Twiggy's `place_order` does not do it yet.
+**What Twiggy can learn.** The payment service re-sends its earlier answer when asked twice. That is the right behaviour for a retry, and Twiggy's `place_order` now does the same: a retry gets `ALREADY_PLACED` with the order it made.
 
 **What not to copy.** The unique indexes on the saga id are [commented out](https://github.com/mcartagena/microservices-clean-architecture/blob/404a03432e42d3b770e90ae3224a685d4c19e410/food-ordering-system/order-service/order-container/src/main/resources/init-schema.sql). Keep that kind of rule in the database, as Twiggy does.
 

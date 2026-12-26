@@ -51,8 +51,8 @@ export type Taste = {
   average_order: number | null; usual_now: string | null; trends: { city: string; slot: string; dishes: { name: string; people: number }[]; note: string };
 };
 
-/** A preview the user has been shown. `step` is the approval they are being asked for. */
-export type Approval = { preview: Preview; expiresAt: number; step: 1 | 2 };
+/** A preview the user has been shown. `step` is the approval they are being asked for, and `second` the id that gives the second one. */
+export type Approval = { preview: Preview; expiresAt: number; step: 1 | 2; second?: string };
 
 export type Step = { name: string; args: any; ok?: boolean; result?: string; data?: any };
 export type Turn = {

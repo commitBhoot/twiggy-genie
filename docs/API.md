@@ -1,6 +1,6 @@
 # API contract for the web app
 
-All under `/api`, JSON, cookie session. Errors: `{ "error": string, "code": string }` with a 4xx/5xx status.
+All under `/api`, JSON, session cookie or bearer token. Errors: `{ "error": string, "code": string }` with a 4xx/5xx status.
 Rupee amounts are whole numbers.
 
 ```ts
@@ -8,13 +8,13 @@ type Dish = { dish_id: string; name: string; price: number; veg_type: "veg" | "e
   spice_level: number /* 0-5 */; allergens: string[]; allergens_known: boolean /* false: no information, not "none" */; rating: number; eta_minutes: number; reasons: string[] /* why it matches */ };
 type Restaurant = { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean };
 type Cart = { restaurant: Restaurant | null;
-  items: { dish_id: string; name: string; quantity: number; price: number; line_total: number; spice_level: number; veg_type: string; allergens: string[] }[];
+  items: { dish_id: string; name: string; quantity: number; price: number; line_total: number; spice_level: number; veg_type: string; allergens: string[]; for?: string; eater?: number /* a friend in a group order */ }[];
   subtotal: number; delivery_fee: number; packaging_fee: number; taxes: number; total: number; eta_minutes: number | null;
   over_budget: boolean; above_2000: boolean };
 type Preview = Cart & { confirmation_id: string; expires_in_seconds: number; address: string;
   approvals_needed: 1 | 2; checks: string[] /* "No peanut declared", "Vegetarian" */; warnings: string[] };
 type Order = { order_id: string; status: "PLACED" | "ACCEPTED" | "PREPARING" | "OUT_FOR_DELIVERY" | "DELIVERED" | "CANCELLED";
-  restaurant: string; items: { dish_id: string; name: string; quantity: number; price: number }[];
+  restaurant: string; items: { dish_id: string; name: string; quantity: number; price: number; for?: string; eater?: number }[];
   total: number; address: string; eta_minutes: number; placed_at: string };
 type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; blocked_reasons: string[];
   ingredients: null /* not in the dataset: show "not provided by the restaurant" */; alternatives: Dish[] };
@@ -38,7 +38,7 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 | `GET cart`, `DELETE cart` | `Cart` |
 | `POST cart` `{dish_id, quantity, mode: "add" or "set", replace_cart?}` | `Cart`. Code `OTHER_RESTAURANT` (409) means ask, then resend with `replace_cart: true` |
 | `POST orders/preview` | `Preview`. Starts the approval, valid 5 minutes, void when the cart or address changes |
-| `POST orders/approve` `{confirmation_id, step}` | The Approve button. `step` is 1, or 2 for the second approval above ₹2000. Returns `{status: "AWAITING_SECOND_APPROVAL"}` or `{status: "ORDER_PLACED", order: Order}` |
+| `POST orders/approve` `{confirmation_id, step}` | The Approve button. `step` is 1, or 2 for the second approval above ₹2000. Returns `{status: "AWAITING_SECOND_APPROVAL", confirmation_id}`, whose new id the second approval must use, or `{status: "ORDER_PLACED", order: Order}` |
 | `GET orders` | `Order[]`, newest first |
 | `POST orders/:id/cancel` | `Order`, only while PLACED or ACCEPTED |
 | `GET orders/stream` | SSE, each message is `Order[]` (or `{type:"error"}`: ignore non-arrays) |
@@ -55,7 +55,7 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 - `{type: "delta", text}` part of Genie's reply
 - `{type: "tool", name, args}` a tool started
 - `{type: "tool_result", name, ok, result: string, data: object | null}` it finished; `data` is the typed result
-  (`search_restaurants` and `search_menu`: the restaurants shape; cart tools: `Cart`; `preview_order`: `Preview`; `place_order`: `Order`)
+  (`search_restaurants`: the restaurants shape; `search_menu`: `{dishes, note}`; cart tools: `Cart`; `preview_order`: `Preview`; `place_order`: `Order`)
 - `{type: "done", usage, ms}` or `{type: "error", message}`
 
 A yes that arrives with `via: "voice"` never places an order. The user must press Approve or type it.

@@ -22,7 +22,8 @@ There are three ways to approve, from strongest to weakest:
 2. **Typed yes to Genie**: `orderGate` needs the yes in a later message than the preview. A spoken yes does not count.
 3. **Outside MCP client**: the server enforces the id, but cannot know whether the assistant really asked its user.
 
-Above ₹2,000 each way needs two steps, and the first `place_order` call is always refused.
+Above ₹2,000 each way needs two steps. The first approval only returns a second confirmation id, and only that id can place the order,
+so one request sent many times is never both approvals. Repeating a used id returns `ALREADY_PLACED` with the order it made.
 
 ## Guardrails
 

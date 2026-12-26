@@ -104,7 +104,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
     await taste.vote(user, dish_id, liked);
     return Response.json({ ok: true });
   }
-  if (is("GET", "taste")) return Response.json({ ...(await taste.tasteProfile(user)), trends: await taste.cityTrends(user.city) });
+  if (is("GET", "taste")) return Response.json({ ...(await taste.tasteProfile(user)), trends: await taste.popularNow(user.city) });
   if (is("DELETE", "taste")) {
     await taste.forgetTaste(user);
     return Response.json({ ok: true });

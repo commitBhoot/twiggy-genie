@@ -369,8 +369,8 @@ test("an expired id places nothing and takes no first approval", async () => {
   const p = await previewed(K.thousand, 3);
   await q("update confirmations set expires_at = now() - interval '1 second' where id=$1", [p.id]);
   assert.match((await p.call("place_order", { confirmation_id: p.id, confirm_high_value: true })).error, /BAD_CONFIRMATION/);
-  const [row] = await q("select approvals from confirmations where id=$1", [p.id]);
-  assert.equal(row.approvals, 0);
+  const [row] = await q("select second_id from confirmations where id=$1", [p.id]);
+  assert.equal(row.second_id, null);
   assert.equal((await p.orders()).length, 0);
 });
 
@@ -429,6 +429,20 @@ test("confirm_high_value on the very first call is refused", async () => {
   }
 });
 
+test("one press sent many times at once is one approval, not two", async () => {
+  const p = await previewed(K.thousand, 3);
+  const burst = (id: string) => Promise.all(Array.from({ length: 6 }, () => p.call("place_order", { confirmation_id: id, confirm_high_value: true })));
+  const first = await burst(p.id);
+  const ids = new Set(first.map((r) => r.error.match(/cnf_\w+/)[0]));
+  assert.equal(ids.size, 1, "every reply names the same second id");
+  assert.equal((await p.orders()).length, 0);
+  const [second] = ids;
+  assert.match((await (await person()).call("place_order", { confirmation_id: second, confirm_high_value: true })).error, /EMPTY_CART|BAD_CONFIRMATION/);
+  await burst(second);
+  assert.equal((await p.orders()).length, 1);
+  assert.match((await p.call("place_order", { confirmation_id: second, confirm_high_value: true })).error, /ALREADY_PLACED/);
+});
+
 test("approve step 2 first, or step 1 twice, does not place a large order", async () => {
   const p = await previewed(K.thousand, 3);
   const approve = (id: string, step: number) => p.http("POST", "orders/approve", { confirmation_id: id, step });
@@ -443,8 +457,9 @@ test("approve step 2 first, or step 1 twice, does not place a large order", asyn
   const again = await p.call("preview_order");
   assert.equal((await approve(again.confirmation_id, 2)).body.code, "SECOND_APPROVAL_REQUIRED", "the old first approval does not carry over");
   const last = await p.call("preview_order");
-  await approve(last.confirmation_id, 1);
-  assert.equal((await approve(last.confirmation_id, 2)).body.status, "ORDER_PLACED");
+  const second = (await approve(last.confirmation_id, 1)).body.confirmation_id;
+  assert.equal((await approve(last.confirmation_id, 2)).body.code, "SECOND_APPROVAL_REQUIRED", "the first id never gives the second approval");
+  assert.equal((await approve(second, 2)).body.status, "ORDER_PLACED");
   assert.equal((await p.orders()).length, 1);
 });
 
@@ -462,20 +477,24 @@ test("₹2000 needs one approval; fees that push it over need two", async (t) =>
 
 test("a spoken yes never opens the gate", () => {
   const state: any = { messages: [], turn: 1, avoid: [], pending: { id: "c1", total: 500, turn: 1, yes: 0 } };
+  const say = (text: string, via?: "voice") => {
+    state.messages.push({ role: "assistant", content: "Shall I place it?" });
+    onUserMessage(state, text, via);
+  };
   for (let i = 0; i < 3; i++) {
-    onUserMessage(state, "yes", "voice");
+    say( "yes", "voice");
     assert.ok(orderGate(state, "c1"));
   }
-  onUserMessage(state, "yes");
+  say( "yes");
   assert.equal(orderGate(state, "c1"), null);
-  onUserMessage(state, "yes", "voice");
+  say( "yes", "voice");
   assert.ok(orderGate(state, "c1"), "a spoken message withdraws an earlier typed yes");
 
   state.pending = { id: "c2", total: 2500, turn: state.turn, yes: 0 };
-  onUserMessage(state, "yes");
-  onUserMessage(state, "yes", "voice");
+  say( "yes");
+  say( "yes", "voice");
   assert.ok(orderGate(state, "c2"), "typed then spoken is not two approvals");
-  onUserMessage(state, "yes");
+  say( "yes");
   assert.ok(orderGate(state, "c2"));
 });
 
@@ -499,6 +518,56 @@ test("end to end, a spoken yes places nothing and a typed one does", async (t) =
   await runAgent(user, "yes", emit);
   assert.deepEqual(results, [true, false, false, true]);
   assert.equal((await p.orders()).length, 1);
+});
+
+test("end to end, a large order needs two typed yeses in the chat", async (t) => {
+  const p = await person();
+  await p.call("add_to_cart", { dish_id: K.thousand, quantity: 3 });
+  let id = "";
+  const place = () => ({ tool: "place_order", args: { confirmation_id: id } });
+  const steps: (() => Step)[] = [() => ({ tool: "preview_order", args: {} }), () => "Shall I?", place, () => "It is a large order. Sure?", place, () => "Placed."];
+  fakeModel(t, () => steps.shift()!());
+  const user = await p.user();
+  const emit = (e: any) => { if (e.type === "tool_result" && e.name === "preview_order") id = e.data.confirmation_id; };
+  await runAgent(user, "order it", emit);
+  await runAgent(user, "yes", emit);
+  assert.equal((await p.orders()).length, 0);
+  await runAgent(user, "yes", emit);
+  assert.equal((await p.orders()).length, 1);
+});
+
+test("a yes repeated after a failed reply does not count as the second approval", async (t) => {
+  const p = await person();
+  await p.call("add_to_cart", { dish_id: K.thousand, quantity: 3 });
+  let id = "";
+  let broken = false;
+  const place = () => ({ tool: "place_order", args: { confirmation_id: id } });
+  const steps: (() => Step)[] = [() => ({ tool: "preview_order", args: {} }), () => "Shall I?", place, () => "It is large. Sure?", place, () => "Placed."];
+  fakeModel(t, () => {
+    if (broken) throw new Error("model down");
+    return steps.shift()!();
+  });
+  const user = await p.user();
+  const emit = (e: any) => { if (e.type === "tool_result" && e.name === "preview_order") id = e.data.confirmation_id; };
+  await runAgent(user, "order it", emit);
+  broken = true;
+  await assert.rejects(runAgent(user, "yes", emit));
+  broken = false;
+  await runAgent(user, "yes", emit);
+  assert.equal((await p.orders()).length, 0);
+  await runAgent(user, "yes", emit);
+  assert.equal((await p.orders()).length, 1);
+});
+
+test("an order can be tracked and cancelled without its id, and an allergy told to the assistant counts", async () => {
+  const own = await kitchen("TK5");
+  const p = await previewed(own.peanut);
+  assert.match((await p.call("track_order")).error, /NOT_FOUND/);
+  assert.match((await p.call("preview_order", { exclude_allergens: ["peanut"] })).error, /UNSAFE_DISH/);
+  assert.match((await p.call("add_to_cart", { dish_id: own.peanut, exclude_allergens: ["peanut"] })).error, /UNSAFE_DISH/);
+  const { order_id } = await p.call("place_order", { confirmation_id: p.id });
+  assert.equal((await p.call("track_order")).order_id, order_id);
+  assert.equal((await p.call("cancel_order")).status, "CANCELLED");
 });
 
 test("a yes with anything else in it is not a yes", () => {
@@ -557,8 +626,8 @@ test("malformed requests get a 4xx, not a crash", async () => {
     const r = await p.http(method, path, body);
     assert.ok(r.status >= 400 && r.status < 500 && r.body.error && r.body.code, `${method} ${path} ${JSON.stringify(body)} -> ${r.status}`);
   }
-  const [row] = await q("select approvals from confirmations where id=$1", [p.id]);
-  assert.equal(row.approvals, 0, "no malformed approval counted");
+  const [row] = await q("select second_id from confirmations where id=$1", [p.id]);
+  assert.equal(row.second_id, null, "no malformed approval counted");
   for (const headers of [{}, { authorization: "Bearer nope" }, { cookie: "twiggy_session=nope" }] as Record<string, string>[]) {
     assert.equal((await request("GET", "cart", undefined, headers)).status, 401);
   }

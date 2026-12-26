@@ -94,6 +94,9 @@ test("a city trend needs five different real people", async () => {
   assert.match(quiet.note, /Not enough real orders/);
   await buy(await person({ city: "Mumbai" }));
   assert.deepEqual((await taste.cityTrends("Mumbai", now)).dishes, [{ name: baseName(dish.name), people: 5 }]);
+  const known = taste.popularNow("Mumbai", now);
+  assert.equal(taste.popularNow("Mumbai", now), known, "worked out once, not on every opening of the app");
+  assert.equal((await known).dishes.length, 1);
 });
 
 test("repeating an order re-checks price, opening and allergies", async () => {

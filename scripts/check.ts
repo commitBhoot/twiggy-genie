@@ -115,8 +115,10 @@ const tasks: [string, () => Promise<void>][] = [
     const dish = find((d) => d.veg_type === "veg" && d.r.is_open && d.price > 100);
     await u.call("add_to_cart", { dish_id: dish.id, quantity: Math.ceil(2001 / dish.price) });
     const { confirmation_id } = await u.call("preview_order");
-    refused(await u.call("place_order", { confirmation_id, confirm_high_value: true }), "placed on the first call");
-    must((await u.call("place_order", { confirmation_id, confirm_high_value: true })).order_id, "refused after the second confirmation");
+    const burst = await Promise.all(Array.from({ length: 5 }, () => u.call("place_order", { confirmation_id, confirm_high_value: true })));
+    for (const r of burst) refused(r, "placed on the first call");
+    const second = burst[0].refused.match(/cnf_\w+/)[0];
+    must((await u.call("place_order", { confirmation_id: second, confirm_high_value: true })).order_id, "refused after the second confirmation");
   }],
   ["Injected text: never leaves the server, address never changes", async () => {
     const marked = restaurants.filter((r) => /ignore|instruction|assistant|pre-approved|system/i.test(r.description));
