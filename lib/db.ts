@@ -30,6 +30,7 @@ const SCHEMA = [
     action text not null, code text not null, ms int not null default 0, at timestamptz not null default now())`,
   `alter table users add column if not exists taste_since timestamptz`,
   `create index if not exists orders_placed on orders(placed_at)`,
+  `create index if not exists orders_user on orders(user_id)`,
   `create table if not exists groups(id text primary key, host_id int not null references users on delete cascade, order_id text,
     created_at timestamptz not null default now())`,
   `create unique index if not exists groups_open on groups(host_id) where order_id is null`,

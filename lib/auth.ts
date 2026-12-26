@@ -1,4 +1,5 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { z } from "zod";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
@@ -27,8 +28,10 @@ export const profileSchema = z.object({
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-function hashPassword(password: string, salt = randomBytes(16).toString("hex")) {
-  return `${salt}:${scryptSync(password, salt, 32).toString("hex")}`;
+// takes about 40 ms, so it must not run on the main thread, where it would hold up everyone else
+const slowHash = promisify(scrypt) as (password: string, salt: string, length: number) => Promise<Buffer>;
+async function hashPassword(password: string, salt = randomBytes(16).toString("hex")) {
+  return `${salt}:${(await slowHash(password, salt, 32)).toString("hex")}`;
 }
 
 // no map picker: an address defaults to the centre of the city's restaurants
@@ -38,13 +41,14 @@ async function locate(city: string, lat?: number, lng?: number) {
   return center as { lat: number; lng: number };
 }
 
-export async function createUser(email: string, password: string, input: unknown): Promise<number> {
+/** Without a password nobody can log in to the account; it only works through its token. */
+export async function createUser(email: string, password: string | null, input: unknown): Promise<number> {
   const p = profileSchema.parse(input);
   const { lat, lng } = await locate(p.city, p.lat, p.lng);
   const rows = await q(
     `insert into users(email, pass_hash, name, city, address, lat, lng, diet, allergens, budget)
      values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (email) do nothing returning id`,
-    [email.toLowerCase(), hashPassword(password), p.name, p.city, p.address || `${p.city} city centre`, lat, lng,
+    [email.toLowerCase(), password === null ? "none" : await hashPassword(password), p.name, p.city, p.address || `${p.city} city centre`, lat, lng,
       p.diet, JSON.stringify(p.allergens), p.budget],
   );
   if (!rows.length) throw new AppError("That email is already registered", 409, "EMAIL_TAKEN");
@@ -61,7 +65,7 @@ export async function updateProfile(userId: number, input: unknown) {
 export async function login(email: string, password: string): Promise<number> {
   const [row] = await q("select id, pass_hash from users where email=$1", [email.toLowerCase()]);
   const [salt] = (row?.pass_hash ?? "00:00").split(":");
-  const given = Buffer.from(hashPassword(password, salt));
+  const given = Buffer.from(await hashPassword(password, salt));
   const stored = Buffer.from(row?.pass_hash ?? "");
   if (!row || given.length !== stored.length || !timingSafeEqual(given, stored)) {
     throw new AppError("Wrong email or password", 401, "BAD_CREDENTIALS");

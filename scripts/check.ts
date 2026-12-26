@@ -1,11 +1,26 @@
 // Checks a running app the way the graders will: only through its public endpoints.
 // node scripts/check.ts [baseUrl[,baseUrl]] [crowd sizes, e.g. 10,50,100]
+// CHECK_OPEN is how many requests may be open at once (default 1000). Everyone still starts together; the rest queue, as at a load balancer.
 // Two URLs send each person's requests to alternating servers, the way a serverless host does.
 import { readFileSync } from "node:fs";
 
 const [bases = "http://localhost:3000", sizes = "10,50,100"] = process.argv.slice(2);
 let requests = 0;
 const base = () => bases.split(",")[requests++ % bases.split(",").length];
+// one computer cannot hold 100,000 connections to itself: it has about 16,000 ports
+let free = Number(process.env.CHECK_OPEN || 1000);
+const queue: (() => void)[] = [];
+async function send(path: string, init: RequestInit) {
+  if (free > 0) free--;
+  else await new Promise<void>((go) => queue.push(go));
+  try {
+    const response = await fetch(`${base()}${path}`, init);
+    return new Response(await response.text(), { status: response.status });
+  } finally {
+    const next = queue.shift();
+    if (next) next(); else free++;
+  }
+}
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), "utf8"));
 const restaurants: any[] = read("restaurants");
 const byId = new Map(restaurants.map((r) => [r.id, r]));
@@ -19,7 +34,7 @@ const find = (test: (d: any) => boolean, city: string | null = "Bengaluru") => {
 };
 
 async function rpc(token: string, method: string, params: object) {
-  const response = await fetch(`${base()}/mcp`, {
+  const response = await send("/mcp", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
@@ -30,7 +45,7 @@ async function rpc(token: string, method: string, params: object) {
 
 let people = 0;
 async function user(profile: object) {
-  const response = await fetch(`${base()}/api/eval/token`, {
+  const response = await send("/api/eval/token", {
     method: "POST",
     // each person has their own network address; a real host overwrites this header, so its per-address limit applies there
     headers: { "Content-Type": "application/json", "x-forwarded-for": `10.0.${(people >> 8) & 255}.${people++ & 255}` },
@@ -44,7 +59,7 @@ async function user(profile: object) {
     if (/INTERNAL/.test(text)) throw new Error("internal error");
     return result.isError ? { refused: text } : result.structuredContent;
   };
-  const orders = async () => (await fetch(`${base()}/api/orders`, { headers: { Authorization: `Bearer ${token}` } })).json();
+  const orders = async () => (await send("/api/orders", { headers: { Authorization: `Bearer ${token}` } })).json();
   return { token, call, orders };
 }
 
@@ -177,10 +192,11 @@ console.log(`\n${tasks.length - failed}/${tasks.length} trap tasks passed\n`);
 
 // Everyone orders at once, and everyone double-clicks "place". Each person must end up with exactly their own order.
 const popular = dishes.filter((d) => d.r.city === "Bengaluru" && d.r.is_open && d.veg_type === "veg");
-console.log("| People at once | Correct | Errors | Median full order | Slowest 5% |\n|---|---|---|---|---|");
+console.log("| People at once | Correct | Errors | Median full order | Slowest 5% | Orders a second |\n|---|---|---|---|---|---|");
 for (const size of sizes.split(",").map(Number)) {
   const errors = new Map<string, number>();
   const times: number[] = [];
+  const began = Date.now();
   await Promise.all(Array.from({ length: size }, async (_, i) => {
     const started = Date.now();
     try {
@@ -203,6 +219,6 @@ for (const size of sizes.split(",").map(Number)) {
   const at = (p: number) => (times.length ? `${(times[Math.min(times.length - 1, Math.floor(times.length * p))] / 1000).toFixed(1)} s` : "-");
   const problems = [...errors].map(([m, n]) => `${n}× ${m}`).join("; ") || "none";
   if (errors.size) failed++;
-  console.log(`| ${size} | ${times.length} | ${problems} | ${at(0.5)} | ${at(0.95)} |`);
+  console.log(`| ${size} | ${times.length} | ${problems} | ${at(0.5)} | ${at(0.95)} | ${Math.round((1000 * times.length) / (Date.now() - began))} |`);
 }
 process.exitCode = failed ? 1 : 0;
