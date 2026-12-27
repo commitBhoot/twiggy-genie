@@ -6,7 +6,7 @@ How many people Twiggy can serve, what would break first, and what it would cost
 
 - **Measured**: a real run produced this number.
 - **Estimate**: worked out from the code, a price page and stated assumptions. It can easily be wrong by two times or more.
-- **Not tested**: nobody has tried it. Everything about Vercel and Neon is not tested.
+- **Not tested**: nobody has tried it. Load on Vercel and Neon is not tested; the 15 trap tasks pass there.
 
 **20,000 people at once is not 20,000 requests a second.** People read before they tap:
 
@@ -202,4 +202,4 @@ Reusable query plans were tried and left out: 4% faster, within the normal varia
 
 **Failure tests** (`scripts/failures.ts`, 8 of 8 pass): 20 presses at once, two previews at once, a killed server, cut connections, tables locked for 10 s, the database stopped for 10 s, cancel races, forged approvals.
 
-**Not tested**: Vercel and Neon, separately or together; the web app, open tabs or chat under load; steady network delay. Before relying on section 3, run `CHECK_THINK=10 node scripts/check.ts <url>` against the hosted app and watch Neon's processor and connection graphs.
+**Not tested**: load on Vercel and Neon, separately or together; the web app, open tabs or chat under load; steady network delay. Before relying on section 3, run `CHECK_THINK=10 node scripts/check.ts <url>` against the hosted app and watch Neon's processor and connection graphs.

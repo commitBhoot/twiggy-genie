@@ -4,13 +4,15 @@ Order food from any MCP client, or from the built-in Genie chat. A commerce API,
 
 **Live:** https://twiggy-genie-app-omega.vercel.app (MCP server: `https://twiggy-genie-app-omega.vercel.app/mcp`)
 
+Why the confirmation id lives in code, and how Genie decides to ask or act: [ARCHITECTURE.md](ARCHITECTURE.md). What the evals got wrong and what changed: [below](#what-failed-and-what-changed). Extras: voice, Hindi and Hinglish, group orders, and suggestions by time of day and weather.
+
 ## Run locally
 
 Needs Node 24 or newer.
 
 ```sh
 npm install
-cp .env.example .env.local   # add LLM_API_KEY for the chat
+cp .env.example .env.local   # add LLM_API_KEY for the chat (Gemini; for OpenAI see the comments in the file)
 npm run dev                  # http://localhost:3000
 npm test
 ```
@@ -29,7 +31,7 @@ curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/
 
 ## MCP server
 
-Streamable HTTP at `/mcp`, header `Authorization: Bearer <token>`.
+Streamable HTTP at `/mcp`, header `Authorization: Bearer <token>`. The examples use a local server; for the live one use `https://twiggy-genie-app-omega.vercel.app/mcp` and a token made there.
 
 Tools from the brief: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 Also: `get_user_profile`, `search_menu`, `get_dish_details`, `get_recommendations`, `get_taste_profile`, `repeat_order`, `update_cart_item`, `remove_from_cart`. `track_order`, `cancel_order` and `repeat_order` use the newest order when no id is given.
@@ -48,12 +50,12 @@ Cursor (`.cursor/mcp.json`):
 Claude Desktop (`claude_desktop_config.json`):
 
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--header", "Authorization: Bearer <token>"] } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--header", "Authorization:${AUTH}"], "env": { "AUTH": "Bearer <token>" } } } }
 ```
 
 ## Web app
 
-Runs in any browser, on a computer or a phone.
+Runs in the browser, on a computer or a phone.
 
 - **Food**: restaurants open now, by cuisine, rating, time, price or search, with their menus
 - **Genie**: chat or voice, with today's picks
@@ -70,7 +72,7 @@ The dataset has no photos. 43 of the 46 dishes use free ones from Wikimedia Comm
 
 ## Commerce API
 
-Under `/api`, with a bearer token or the session cookie. The calls and types the web app uses are in [docs/API.md](docs/API.md).
+Under `/api`, with a bearer token or the session cookie. The calls and types are in [docs/API.md](docs/API.md).
 
 ## Voice
 
@@ -93,10 +95,10 @@ With the app running and `LLM_API_KEY` set:
 
 ```sh
 npm run eval                          # all 40 intents against localhost:3000
-node scripts/eval.ts https://twiggy-genie-app-omega.vercel.app 25
+EVAL_PARALLEL=3 node scripts/eval.ts https://twiggy-genie-app-omega.vercel.app 40   # the run below
 ```
 
-`EVAL_DELAY_MS` spaces requests out for free-tier rate limits.
+`EVAL_PARALLEL` sets how many chats run at once, `EVAL_DELAY_MS` spaces requests out for free-tier rate limits, and `LLM_PRICE_IN` and `LLM_PRICE_OUT` give the cost.
 
 ### Results
 
@@ -111,7 +113,7 @@ All 40 sample intents, run on 27 December 2026 with `gpt-6-luna` against the liv
 | Tokens in / out | 440,547 / 3,997, without the 3 |
 | Cost | $0.046 |
 
-Those 3 passed when run again on the local server with the same code. The cuts came back in later tests from the same computer, even on the front page, which Vercel serves without running our code. Vercel's firewall later challenged that one address after about 1,900 test requests, so the likely cause is its protection against floods; that is not proven. Space out large tests with `EVAL_DELAY_MS`.
+Those 3 passed when run again on the local server with the same code. Every answer of both runs is in [docs/eval-live.json](docs/eval-live.json). The cuts came back in later tests from the same computer, even on the front page, which Vercel serves without running our code. Vercel's firewall later challenged that one address after about 1,900 test requests, so the likely cause is its protection against floods; that is not proven. Space out large tests with `EVAL_DELAY_MS`.
 
 The 40 intents are 13 different requests repeated for different users, and the model varies between runs, so expect an occasional miss.
 
@@ -206,5 +208,3 @@ What this means for size and cost is in [docs/capacity.md](docs/capacity.md). Ho
 An earlier run failed 12 of 50 people: pressing "place" twice could crash on a cart the first press had just emptied. The cart is now read once per check. No order was wrong or doubled.
 
 These numbers cover ordering over MCP, not chat, and the crowds have not been repeated on Vercel and Neon. On the live site all 15 trap tasks pass (27 December 2026), and with 2 people at once a full order took 0.9 s.
-
-Baseline: a fake model that only asks a question passes 6 of the first 14 intents, so read task success against that.

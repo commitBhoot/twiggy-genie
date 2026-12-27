@@ -25,6 +25,12 @@ There are three ways to approve, from strongest to weakest:
 Above ₹2,000 each way needs two steps. The first approval only returns a second confirmation id, and only that id can place the order,
 so one request sent many times is never both approvals. Repeating a used id returns `ALREADY_PLACED` with the order it made.
 
+## Auth
+
+Passwords are hashed with scrypt. Tokens are random, last 30 days, and only their SHA-256 hash is stored. The website uses an HttpOnly cookie, MCP clients a bearer token.
+Every cart, confirmation and order is looked up together with its user, so another person's id is useless.
+Only a token from signing in on the website can loosen a diet or allergy; one made for an AI client cannot.
+
 ## Guardrails
 
 - A dish with no allergen record is refused to anyone with an allergy.
