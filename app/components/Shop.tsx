@@ -31,7 +31,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const [live, setLive] = useState("");
-  // on narrow screens the sidebar and the ticket are panels over the conversation
+  // the ticket, and on narrow screens the sidebar, are panels over the page
   const [panel, setPanel] = useState<"menu" | "ticket" | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -57,9 +57,12 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     api<Suggestions>("recommendations").then(setSuggestions).catch(() => {});
   }, [user]);
 
-  // on a phone the approval takes the whole screen, so it cannot be missed
+  // an approval opens by itself, so it cannot be missed. Not over the chat on a wide screen: the answer can be typed there, and the bar shows it
   const confirmation = ticket.approval?.preview.confirmation_id;
-  useEffect(() => { if (confirmation && matchMedia("(max-width: 767px)").matches) setPanel("ticket"); }, [confirmation]);
+  useEffect(() => { if (confirmation && (latest.current.tab !== "genie" || matchMedia("(max-width: 767px)").matches)) setPanel("ticket"); }, [confirmation]);
+  // the last dish was removed: there is nothing left to show
+  const nothing = !ticket.cart?.items.length && !ticket.railOrders.length;
+  useEffect(() => { if (nothing && panel === "ticket") closePanel(); }, [nothing, panel]);
 
   useEffect(() => {
     if (!toast || toast.error) return;
@@ -81,7 +84,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   function closePanel() {
     setPanel(null);
     // what opened the panel takes focus back; the menu button is inert until the panel has closed
-    if (panel) requestAnimationFrame(() => (panel === "menu" ? menuButton.current : document.querySelector<HTMLElement>(".ticket-bar"))?.focus());
+    if (panel) requestAnimationFrame(() => (panel === "menu" ? menuButton.current : document.querySelector<HTMLElement>(".ticket-bar, .tabs [aria-current]"))?.focus());
   }
 
   function send(message: string, spoken?: { edited: boolean }) {

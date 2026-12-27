@@ -1,7 +1,8 @@
 "use client";
 import { Gate } from "./components/Gate.tsx";
+import { Landing } from "./components/Landing.tsx";
 import { Shop } from "./components/Shop.tsx";
 
 export default function Page() {
-  return <Gate>{(user, reload) => <Shop user={user} reload={reload} />}</Gate>;
+  return <Gate front={(enter) => <Landing enter={enter} />}>{(user, reload) => <Shop user={user} reload={reload} />}</Gate>;
 }

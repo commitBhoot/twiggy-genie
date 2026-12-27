@@ -143,22 +143,6 @@ function CartTicket({ cart, approval, left, state, budget, setQuantity, review, 
   );
 }
 
-const BlankTicket = () => (
-  <div className="ticket-shadow">
-    <article className="ticket blank" aria-label="Empty ticket">
-      <div className="band"><h2 className="state">Blank ticket</h2></div>
-      <div className="ticket-body">
-        <p className="place">Nothing here yet</p>
-        <ol className="how">
-          <li><b>Draft</b>Add dishes yourself or ask Genie</li>
-          <li><b>Check</b>Price, diet, allergens and address are verified</li>
-          <li><b>Approve</b>Only your approval places the order</li>
-        </ol>
-      </div>
-    </article>
-  </div>
-);
-
 export function TicketRail({ cart, approval, orders, budget, sheetOpen, inert, onToggleSheet, ...actions }: {
   cart: Cart | null; approval: Approval | null; orders: Order[]; budget: number | null;
   sheetOpen: boolean; inert: boolean; onToggleSheet: () => void;
@@ -177,18 +161,18 @@ export function TicketRail({ cart, approval, orders, budget, sheetOpen, inert, o
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   const waiting = state === "awaiting" || state === "second";
   const [tone, summary, figure] = filled
-    ? [state, waiting ? "Needs your approval" : `${HEADINGS[state]}, ${count} ${count === 1 ? "item" : "items"}`, `${rupees(cart!.total)}${waiting ? `, ${clock(left)}` : ""}`]
-    : active ? ["placed", STATUS_NAMES[active.status], rupees(active.total)] : ["blank", "Blank ticket", ""];
+    ? [state, waiting ? "Needs your approval" : state === "expired" ? HEADINGS.expired : `${count} ${count === 1 ? "item" : "items"} added to your cart`, `${rupees(cart!.total)}${waiting ? `, ${clock(left)}` : ""}`]
+    : active ? ["placed", STATUS_NAMES[active.status], rupees(active.total)] : [];
+  if (!tone) return null;
 
   return (
     <aside className={`rail ${sheetOpen ? "open" : ""}`} aria-label="Order ticket" inert={inert}>
       <button className={`ticket-bar ${tone}`} aria-expanded={sheetOpen} aria-controls="ticket-rail" onClick={onToggleSheet}>
-        <span>{summary}</span><span className="num">{figure}</span><Icon name="up" />
+        <span key={summary}>{summary}</span><span className="num">{figure}</span><b>{sheetOpen ? "Close" : waiting ? "Review" : filled ? "View cart" : "Track order"}</b><Icon name="up" />
       </button>
       <div className="rail-scroll" id="ticket-rail" ref={rail} tabIndex={-1}>
         {filled && <CartTicket cart={cart!} approval={approval} left={left} state={state} budget={budget} toTop={toTop} {...actions} />}
         {orders.map((o) => <OrderTicket key={o.order_id} order={o} cancel={actions.cancel} putAway={actions.putAway} />)}
-        {!filled && !orders.length && <BlankTicket />}
       </div>
     </aside>
   );

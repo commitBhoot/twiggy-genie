@@ -103,7 +103,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
   }
 
   const add = ({ dish_id, name }: { dish_id: string; name: string }) => change(
-    (replace_cart) => api<Cart>("cart", "POST", { dish_id, quantity: 1, mode: "add", replace_cart }), () => tell(`Added ${name}`));
+    (replace_cart) => api<Cart>("cart", "POST", { dish_id, quantity: 1, mode: "add", replace_cart }), () => announce(`Added ${name} to your cart`)); // the bar at the bottom shows it
 
   /** A past order as it can be ordered today. What changed stays on screen until it is dismissed. */
   const reorder = (order: Order) => change(

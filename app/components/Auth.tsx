@@ -5,7 +5,7 @@ import { Plate } from "./Plate.tsx";
 import { FoodFields, PersonFields, readProfile } from "./ProfileFields.tsx";
 
 /** A still of the product's one rule, so a visitor sees it before signing up. */
-const SampleTicket = () => (
+export const SampleTicket = () => (
   <figure>
     <div className="ticket-shadow">
       <div className="ticket awaiting">
@@ -26,8 +26,8 @@ const SampleTicket = () => (
   </figure>
 );
 
-export function Auth({ onDone }: { onDone: () => void }) {
-  const [mode, setMode] = useState<"login" | "account" | "food">("login");
+export function Auth({ start, onBack, onDone }: { start: "login" | "account"; onBack?: () => void; onDone: () => void }) {
+  const [mode, setMode] = useState<"login" | "account" | "food">(start);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -64,6 +64,7 @@ export function Auth({ onDone }: { onDone: () => void }) {
     <div className="auth">
       <section className="auth-story">
         <p className="wordmark"><Mark />Twiggy Genie</p>
+        {onBack && <button className="link" onClick={onBack}>Back to the home page</button>}
         <h1>Genie finds the food. You approve the order.</h1>
         <p>Ask in your own words. Every dish is checked against your diet, declared allergens and budget, and nothing is ordered until you approve the ticket.</p>
         <SampleTicket />

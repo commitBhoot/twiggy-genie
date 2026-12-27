@@ -63,15 +63,18 @@ export function Food({ user, place, visit, fail, less, askGenie, onAddress, ...a
   if (place) return <Menu key={place.id} {...place} user={user} fail={fail} less={less} back={() => visit(null)} {...actions} />;
   return (
     <section className="food">
-      <div>
-        <h2>Order food in {user.city}</h2>
-        <p className="lede">To {user.address}. <button className="link" onClick={onAddress}>Change</button></p>
+      <div className="food-hero">
+        <Plate name="Pav Bhaji" large />
+        <div>
+          <h2>Order food in <span>{user.city}</span></h2>
+          <p className="lede">To {user.address}. <button className="link" onClick={onAddress}>Change</button></p>
+        </div>
+        <form className="food-search" role="search" onSubmit={(e) => e.preventDefault()}>
+          <Icon name="search" />
+          <input type="search" aria-label="Search dishes and restaurants" placeholder="Search dishes or restaurants" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+          {query && <button type="button" className="btn" onClick={() => askGenie(query)}>Ask Genie</button>}
+        </form>
       </div>
-      <form className="food-search" role="search" onSubmit={(e) => e.preventDefault()}>
-        <Icon name="search" />
-        <input type="search" aria-label="Search dishes and restaurants" placeholder="Search dishes or restaurants" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
-        {query && <button type="button" className="btn" onClick={() => askGenie(query)}>Ask Genie</button>}
-      </form>
       {!query && reels.length > 0 && (
         <div className="food-reels">
           <h3>Trending reels</h3>
