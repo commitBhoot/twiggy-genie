@@ -13,6 +13,7 @@ import { Icon, Mark } from "./icons.tsx";
 import { plain } from "./logic.ts";
 import { enter, refocus } from "./Modal.tsx";
 import { Avatar, Sidebar } from "./Sidebar.tsx";
+import { Served } from "./Served.tsx";
 import { TicketRail } from "./Ticket.tsx";
 import type { Place, Suggestions, User } from "./types.ts";
 import { useChat } from "./useChat.ts";
@@ -67,8 +68,8 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   useEffect(() => { if (nothing && panel === "ticket") closePanel(); }, [nothing, panel]);
 
   useEffect(() => {
-    if (!toast || toast.error) return;
-    const timer = setTimeout(() => setToast(null), 5000);
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.error ? 10_000 : 5000); // on a phone it covers what is under it
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -149,7 +150,8 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   );
 
   return (
-    <div className="app">
+    // Tab can stop on a chip that is half off the screen, and the browser does not bring it in by itself
+    <div className="app" onFocus={(e) => { if (e.target.matches(":is(.chips, .prompts) :focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" }); }}>
       <div className="backdrop" aria-hidden="true">{["Veg Dum Biryani", "Masala Dosa", "Pani Puri", "Paneer Butter Masala"].map((name) => <Plate key={name} name={name} large />)}</div>
       <Sidebar user={user} orders={ticket.orders} open={panel === "menu"} inert={panel === "ticket"} onClose={closePanel}
         onReorder={(order) => { closePanel(); ticket.reorder(order); }}
@@ -181,10 +183,11 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
       <TicketRail {...ticket} orders={ticket.railOrders} budget={user.budget} open={setDishId} withFriends={() => { closePanel(); setTab("group"); }}
         sheetOpen={panel === "ticket"} inert={panel === "menu"} onToggleSheet={() => setPanel(panel === "ticket" ? null : "ticket")} />
 
+      {ticket.served && <Served key={ticket.served.order_id} order={ticket.served} onDone={ticket.clearServed} />}
       {toast && (
-        <div className={`toast ${toast.error ? "bad" : ""}`} role={toast.error ? "alert" : "status"}>
+        <div className={`toast ${toast.error ? "bad" : ""}`} role={toast.error ? "alert" : "status"} onClick={() => setToast(null)}>
           <Icon name={toast.error ? "alert" : "check"} /><p>{toast.text}</p>
-          <button className="btn icon-only" aria-label="Dismiss" onClick={() => setToast(null)}><Icon name="close" /></button>
+          <button className="btn icon-only" aria-label="Dismiss"><Icon name="close" /></button>
         </div>
       )}
       <p className="sr-only" role="status">{live}</p>

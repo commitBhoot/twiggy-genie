@@ -22,6 +22,8 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
   const [orders, setOrders] = useState<Order[]>([]);
   /** Orders that were on the way at some point while this page was open; they keep a ticket until put away. */
   const [onRail, setOnRail] = useState<string[]>([]);
+  /** The order approved a moment ago, while its animation plays. */
+  const [served, setServed] = useState<Order | null>(null);
   const latest = useRef<Cart | null>(null);
   const statuses = useRef(new Map<string, string>());
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -62,6 +64,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
 
   function placed(order: Order) {
     showOrders([order]);
+    setServed(order);
     latest.current = null;
     setApproval(null);
     setCart(null);
@@ -182,6 +185,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
 
   return {
     cart, approval, orders, railOrders: orders.filter((o) => onRail.includes(o.order_id)),
+    served, clearServed: () => setServed(null),
     add, reorder,
     putAway: (order: Order) => setOnRail((ids) => ids.filter((id) => id !== order.order_id)),
     voidApproval: useCallback(() => setApproval(null), []),
