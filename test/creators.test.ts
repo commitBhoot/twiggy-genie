@@ -48,7 +48,7 @@ const code = (expected: string) => (error: any) => error.code === expected || as
 const dishWhere = async (where: string, city = "Pune") => (await q(`select d.* from dishes d join restaurants r on r.id=d.restaurant_id where r.city=$1 and r.is_open and ${where} order by d.id limit 1`, [city]))[0];
 let reel = 0;
 const post = (dish: any, more: object = {}) => ({ url: `https://www.instagram.com/reel/Test${++reel}xyz/?igsh=track`, handle: "@some.creator", dish_id: dish.id, line: "Crisp and hot", paid: false, ...more });
-const feed = async (user: User, o: object = {}) => (await taste.crave(user, o)).dishes;
+const feed = async (user: User, o: object = {}, now = new Date()) => (await taste.crave(user, o, [], now)).dishes;
 const boss = await person({}, "boss@test.dev");
 const live = async (by: User, dish: any, more: object = {}) => {
   const { id } = await creators.addPost(by, post(dish, more));
@@ -177,11 +177,19 @@ test("Reels has only dishes with a video, each from our own restaurants and safe
 
 test("a dish is not lost when there are more videos than places, and creators keep theirs", async () => {
   const shorts = (n: number) => Array.from({ length: n }, (_, i) => ({ about: ["masala dosa", "pav bhaji", "gulab jamun", "dal makhani", "rasmalai", "chole bhature"][i % 6], id: `v${i}`, channel: "c", views: 100 - i, paid: false, meat: false }));
-  await q("update feeds set videos=$1", [JSON.stringify(shorts(24))]);
   const user = await person({ city: "Bengaluru" });
-  const names = new Set((await feed(user)).map((d) => d.name.replace(/ \(.*/, "")));
-  assert.equal((await feed(user)).filter((d) => d.trend).length, 3);
-  for (const name of ["Masala Dosa", "Pav Bhaji", "Gulab Jamun", "Dal Makhani"]) assert.ok(names.has(name), `${name} is still in the feed`);
+  // the feed differs by time of day, so each hour in India is compared with the same hour without videos
+  const hours = Array.from({ length: 24 }, (_, h) => new Date(new Date().setUTCHours(h, 30, 0, 0)));
+  const day = async (n: number) => {
+    await q("update feeds set videos=$1", [JSON.stringify(shorts(n))]);
+    return Promise.all(hours.map((now) => feed(user, {}, now)));
+  };
+  const foods = (dishes: { name: string }[]) => new Set(dishes.map((d) => d.name.replace(/ \(.*/, "")));
+  const [without, withVideos] = [await day(0), await day(24)];
+  for (const [h, dishes] of withVideos.entries()) {
+    assert.equal(dishes.filter((d) => d.trend).length, 3);
+    for (const name of foods(without[h])) assert.ok(foods(dishes).has(name), `${name} is still in the feed at ${hours[h].toISOString()}`);
+  }
   const reels = await feed(user, { reels: true });
   assert.equal(new Set(reels.map((d) => d.dish_id)).size, reels.length);
   assert.equal(reels.filter((d) => d.trend).length, 5, "five trending ones");

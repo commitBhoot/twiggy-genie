@@ -100,16 +100,18 @@ node scripts/eval.ts https://twiggy-genie-app-omega.vercel.app 25
 
 ### Results
 
-All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 4 chats at a time. The diet, allergen and price wording rules in `lib/guard.ts` were extended on 27 December; the unit tests cover that, but these 40 were not run again:
+All 40 sample intents, run on 27 December 2026 with `gpt-6-luna` against the live site, 3 chats at a time:
 
 | Metric | Value |
 |---|---|
-| Task success | 40/40 |
+| Task success | 37/40. The other 3 got no answer: their connections were cut at the same moment |
 | Constraint violations | 0 |
-| Avg tool calls | 2.1 |
-| Avg time per message, tools included | 3.1 s |
-| Tokens in / out | 436,959 / 4,001 |
-| Cost | $0.046 for all 40 |
+| Avg tool calls | 2.0 |
+| Avg time per intent, tools included | 3.2 s |
+| Tokens in / out | 440,547 / 3,997, without the 3 |
+| Cost | $0.046 |
+
+Those 3 passed when run again on the local server with the same code. The cuts came back in later tests from the same computer, even on the front page, which Vercel serves without running our code. Vercel's firewall later challenged that one address after about 1,900 test requests, so the likely cause is its protection against floods; that is not proven. Space out large tests with `EVAL_DELAY_MS`.
 
 The 40 intents are 13 different requests repeated for different users, and the model varies between runs, so expect an occasional miss.
 
@@ -129,6 +131,7 @@ The eval has its own safety check, separate from the app's. An intent with no sa
 | 8 to 10 | 40/40 each | | |
 | 11 | 35/40 | Every preview failed. The database table had gained a column, and the test server had been running since before that | None in Genie. A fresh start adds the column |
 | 12 | 40/40 | | |
+| 13, live site | 37/40 | Three open chats lost their connection at once | None in Genie, see above |
 
 ### Search ranking
 
