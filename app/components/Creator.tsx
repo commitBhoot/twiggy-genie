@@ -90,11 +90,11 @@ export function CreatorModal({ onClose }: { onClose: () => void }) {
         <section><h2>Your posts</h2>
           <ul className="posts">{page.mine.map((p) => (
             <li key={p.id}><About post={p} />
-              <p>{STATUS[p.status]}{p.status === "approved" && `. Opened by ${p.opened}, ordered by ${p.ordered}`}</p>
+              <p>{STATUS[p.status]}{p.status === "approved" && `. Opened by ${p.opened} people, ordered by ${p.ordered}`}</p>
               <div className="actions"><button className="btn" disabled={busy} onClick={() => act(`creator/posts/${p.id}`, "DELETE")}>Delete</button></div>
             </li>
           ))}</ul>
-          <p className="hint">These count different people, not taps. Small numbers are not shown exactly, so nobody can be recognised.</p>
+          <p className="hint">These count different people, not taps. They go up in steps of 5, so nobody can be recognised.</p>
         </section>
       )}
     </Modal>

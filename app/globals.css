@@ -208,20 +208,48 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .reel:focus-visible { outline: none; }
 .reel:focus-visible .crave-dish { outline: 2px solid currentColor; outline-offset: -6px; }
 .crave-dish { display: flex; flex-direction: column; height: 100%; min-height: 480px; scroll-snap-align: start; scroll-snap-stop: always; --focus: currentColor; }
-.turmeric { background: #e7a726; color: #2b1d05; --strong: #2b1d05; --on-strong: #fff7e3; --soft: #f7cf77; }
-.chutney { background: #33582f; color: #f7f5e6; --strong: #f7f5e6; --on-strong: #22391f; --soft: #4a7344; }
-.beet { background: #7a2743; color: #fbeef0; --strong: #fbeef0; --on-strong: #4d142a; --soft: #96415e; }
-.tamarind { background: #6a3420; color: #fbf0e4; --strong: #fbf0e4; --on-strong: #45200f; --soft: #854c36; }
+.turmeric { --field: #e7a726; background-color: var(--field); color: #2b1d05; --strong: #2b1d05; --on-strong: #fff7e3; --soft: #f7cf77; }
+.chutney { --field: #33582f; background-color: var(--field); color: #f7f5e6; --strong: #f7f5e6; --on-strong: #22391f; --soft: #4a7344; }
+.beet { --field: #7a2743; background-color: var(--field); color: #fbeef0; --strong: #fbeef0; --on-strong: #4d142a; --soft: #96415e; }
+.tamarind { --field: #6a3420; background-color: var(--field); color: #fbf0e4; --strong: #fbf0e4; --on-strong: #45200f; --soft: #854c36; }
 .crave-plate { container-type: size; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1; place-items: center; min-height: 0; margin: 16px; }
 .crave-plate .plate { width: min(100cqw, 100cqh, 460px); }
 .crave-plate .photo { width: min(100%, 640px); height: 100%; aspect-ratio: auto; border-radius: 16px; }
-.crave-plate iframe { width: min(100cqw, 56.25cqh); min-width: 200px; height: 100%; min-height: 200px; border: 0; border-radius: 16px; }
 .crave-label { display: inline-block; margin: 0 8px 4px 0; padding: 4px 12px; border-radius: 8px; background: var(--strong); color: var(--on-strong); font-size: 14px; line-height: 20px; font-weight: 500; }
 .crave-info { display: grid; gap: 4px; width: min(100%, 560px); margin: 0 auto; padding: 0 24px 24px; font-size: 16px; line-height: 24px; }
 .crave-kind { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
 .crave-kind .diet, .crave-kind .diet svg { color: inherit; }
 .crave-info h3 { margin-bottom: 4px; font: 500 48px/48px var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
 .crave-info h3 .link { text-decoration: none; }
+/* a reel as a street poster: matchbox rays, the dish shouted, what the creator said on a pasted slip */
+.poster { --paper: #fff7e3; --ink: #2b1d05; --print: color-mix(in srgb, var(--soft) 50%, var(--field)); align-items: center; container-type: size; padding: 16px 16px 20px; text-align: center; overflow: hidden; background-image: repeating-conic-gradient(from 5deg at 50% 46%, var(--print) 0 10deg, transparent 10deg 20deg); }
+.poster:nth-child(even) { background-image: radial-gradient(var(--print) 32%, transparent 34%); background-size: 28px 28px; }
+.poster .crave-label { margin: 0 4px 4px; }
+.poster h3 { font: 700 min(23cqw, 15cqh, 136px)/0.86 var(--sans); font-stretch: 75%; letter-spacing: -0.02em; text-wrap: balance; }
+.poster h3 .link { text-align: center; text-decoration: none; }
+.poster-art { position: relative; container-type: size; display: grid; place-items: center; flex: 1; width: 100%; min-height: 0; margin-top: 8px; }
+.poster-art .plate { width: min(100cqw, 100cqh); height: auto; aspect-ratio: 1; border: 6px solid var(--paper); border-radius: 50%; object-fit: cover; }
+.poster-views { position: absolute; top: 4%; left: calc(50% + min(50cqw, 50cqh) - 40px); display: grid; place-content: center; width: 104px; height: 104px; border-radius: 50%; background: var(--strong); color: var(--on-strong); font: 500 13px/16px var(--mono); transform: rotate(9deg); }
+.poster-views strong { font: 700 20px/22px var(--sans); font-stretch: 75%; }
+.poster-said { position: relative; max-width: min(92%, 460px); margin: -24px 0 0; padding: 12px 20px; background: var(--paper); color: var(--ink); --focus: var(--ink); transform: rotate(-2deg); }
+.poster:nth-child(even) .poster-said { transform: rotate(1.5deg); }
+.poster:nth-child(even) .poster-views { transform: rotate(-9deg); }
+.poster-said blockquote { display: -webkit-box; overflow: hidden; margin: 0; font: 500 20px/26px var(--serif); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.poster-said figcaption { font-size: 14px; line-height: 20px; }
+.poster-place { margin-top: 16px; padding: 0 12px; font: 700 min(8cqw, 32px)/1.2 var(--sans); font-stretch: 75%; }
+.poster .crave-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 12px; }
+.poster .diet, .poster .diet svg { color: inherit; }
+.poster .crave-actions { width: min(100%, 460px); }
+.poster .crave-actions .btn:not(.crave-add) { border: 2px solid; background: var(--field); }
+@media (max-width: 767px) {
+  .poster { padding: 8px 12px 12px; }
+  .poster-views { left: auto; right: 4px; width: 88px; height: 88px; }
+  .poster-views strong { font-size: 17px; line-height: 20px; }
+  .poster-said { padding: 8px 14px; }
+  .poster-said blockquote { font-size: 17px; line-height: 22px; }
+  .poster-place { margin-top: 10px; }
+  .poster .crave-actions { margin-top: 8px; }
+}
 .crave-facts { font-size: 14px; line-height: 20px; }
 .crave-actions { display: flex; gap: 12px; margin-top: 12px; }
 .crave-actions .btn { flex: none; width: 56px; min-height: 56px; padding: 0; border: 0; border-radius: 12px; background: var(--soft); }

@@ -49,21 +49,21 @@ export async function seen(user: User, id: number, did: "open" | "add") {
 }
 
 // one buyer must not be recognisable, so small numbers are not given exactly
-const people = (n: number) => (n === 0 || n >= MIN_PEOPLE ? String(n) : `fewer than ${MIN_PEOPLE}`);
+const people = (n: number) => (n < MIN_PEOPLE ? `fewer than ${MIN_PEOPLE}` : `${n - (n % MIN_PEOPLE)} or more`);
 
 /** Your own posts with how many different people opened them and ordered the dish afterwards, and for a reviewer everything there is to decide on. */
 export async function creatorPage(user: User) {
   const reviewer = reviews(user);
-  const list = async (where: string, params: unknown[]) => (await q(`
+  const list = async (where: string, params: unknown[], order = "p.id desc") => (await q(`
     with real as (select e.* from post_events e join creator_posts p on p.id = e.post_id join users u on u.id = e.user_id
       where e.user_id <> p.user_id and u.email not like '%@eval.invalid')
     select p.id, p.status, p.handle, p.url, p.line, p.brand, d.name as dish, r.name as restaurant, r.city,
       (select count(*) from real where post_id = p.id and did = 'open')::int as opened,
       (select count(*) from real where post_id = p.id and did = 'add' and exists (select 1 from orders o where o.user_id = real.user_id and o.cancelled_at is null
         and o.placed_at >= real.at and o.items @> jsonb_build_array(jsonb_build_object('dish_id', p.dish_id))))::int as ordered
-    from creator_posts p join dishes d on d.id = p.dish_id join restaurants r on r.id = d.restaurant_id where ${where} order by p.id desc limit 50`, params))
+    from creator_posts p join dishes d on d.id = p.dish_id join restaurants r on r.id = d.restaurant_id where ${where} order by ${order} limit 200`, params))
     .map((p) => ({ ...p, opened: people(p.opened), ordered: people(p.ordered) }));
-  return { reviewer, mine: await list("p.user_id=$1", [user.id]), review: reviewer ? await list("p.status <> 'rejected'", []) : [] };
+  return { reviewer, mine: await list("p.user_id=$1", [user.id]), review: reviewer ? await list("p.status <> 'rejected'", [], "(p.status = 'pending') desc, case when p.status = 'pending' then p.id end, p.id desc") : [] };
 }
 
 export async function reviewPost(user: User, id: number, approve: boolean) {

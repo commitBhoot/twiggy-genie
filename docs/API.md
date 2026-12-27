@@ -27,10 +27,10 @@ type DishDetails = { dish: Dish; restaurant: Restaurant; allowed: boolean; block
 | `PUT me` profile | `{ok}` |
 | `POST me/token` | `{token}` for MCP clients |
 | `GET recommendations?craving` | `{title, slot, weather, evidence, note, picks, specials}`; each pick is a `Dish & {kind, restaurant_id, restaurant_name, cuisine}` |
-| `GET crave?craving&saved=true` | `{dishes}`: up to 20 of the same picks with `saved`, one per dish name; skipped dishes stay away for 7 days |
-| `GET crave`, extra fields | In the full feed the first dish has `special: true`. Others may carry `post` `{id, handle, url, line, brand}` (a creator's video; `brand` means paid) or `trend` `{about, id, channel, views, paid}` (a YouTube Short) |
+| `GET crave?craving&saved=true&reels=true` | `{dishes}`: up to 20 of the same picks with `saved`, one per dish name; skipped dishes stay away for 7 days |
+| `GET crave`, extra fields | In the full feed the first dish has `special: true`. Others may carry `post` `{id, handle, url, line, brand}` (a creator's video; `brand` means paid) or `trend` `{about, id, channel, said, views, paid, meat}` (a YouTube Short). `reels=true` returns only those two kinds |
 | `POST crave/vote` `{dish_id, liked}` | `true` saves, `false` skips, `null` clears |
-| `GET creator/posts` | `{reviewer, mine, review}`: your posts with how many people `opened` and `ordered` (never an exact number from 1 to 4), and for a reviewer what to decide on |
+| `GET creator/posts` | `{reviewer, mine, review}`: your posts with how many people `opened` and `ordered` (in steps of 5), and for a reviewer what to decide on |
 | `POST creator/posts` `{url, handle, dish_id, line, paid, brand}` | An Instagram reel or YouTube Short. Waits for a reviewer. `brand` is required when `paid` |
 | `POST creator/posts/:id/review` `{approve}` | Reviewers only (`ADMIN_EMAILS`). `false` also takes down a live post, for good |
 | `POST creator/posts/:id/seen` `{did}` | `open` or `add`, counted once per person |

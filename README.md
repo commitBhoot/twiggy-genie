@@ -57,7 +57,7 @@ Runs in any browser, on a computer or a phone, in light and dark.
 - **Genie**: chat or voice, with today's picks
 - **Crave**: one dish at a time to skip, save or add. It opens with today's special: a well rated dish below its usual price
 - **Creator posts**: link your own Instagram reel or YouTube Short to a dish. A reviewer approves it first, a paid one always says "Paid partnership with" the brand, and the creator sees how many people opened it and ordered
-- **Trending Shorts** (needs a free YouTube key): the most viewed food Shorts of the last 7 days, next to a dish you can order
+- **Reels** (needs a free YouTube key): the most viewed food Shorts of the last 7 days as posters. Each quotes what the creator wrote and links to the video, next to the same dish from one of our restaurants. Videos made with AI are left out where the creator says so
 - **Group**: a link friends use to add their own food, checked against their own rules
 
 Nobody is offered a dish that breaks their own diet or allergy rules. All four fill the same ticket, and only its Approve button or a typed yes places the order.

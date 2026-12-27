@@ -3,7 +3,7 @@ import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const sans = Instrument_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-sans" });
+const sans = Instrument_Sans({ subsets: ["latin", "latin-ext"], axes: ["wdth"], variable: "--font-sans" });
 const serif = Newsreader({ subsets: ["latin"], variable: "--font-serif", axes: ["opsz"] });
 const mono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["400", "500"], variable: "--font-mono" });
 

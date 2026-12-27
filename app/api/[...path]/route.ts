@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { after } from "next/server.js";
 import { z, ZodError } from "zod";
 import { endOrderInChat, loadChat, resetChat, runAgent } from "../../../lib/agent.ts";
 import { audited, metrics } from "../../../lib/audit.ts";
@@ -6,6 +7,7 @@ import * as auth from "../../../lib/auth.ts";
 import * as shop from "../../../lib/commerce.ts";
 import * as creators from "../../../lib/creators.ts";
 import * as group from "../../../lib/group.ts";
+import { refreshShorts } from "../../../lib/shorts.ts";
 import * as taste from "../../../lib/taste.ts";
 import { AppError } from "../../../lib/errors.ts";
 import { rateLimit } from "../../../lib/limit.ts";
@@ -97,8 +99,9 @@ async function route(request: Request, path: string[]): Promise<Response> {
     return Response.json(await taste.recommend(user, { craving }, await extra()));
   }
   if (is("GET", "crave")) {
-    const { craving, saved } = z.object({ craving: z.enum(taste.CRAVINGS).optional(), saved: z.literal("true").optional() }).parse(Object.fromEntries(url.searchParams));
-    return Response.json(await taste.crave(user, { craving, saved: !!saved }, await extra()));
+    after(refreshShorts);
+    const { craving, saved, reels } = z.object({ craving: z.enum(taste.CRAVINGS).optional(), saved: z.literal("true").optional(), reels: z.literal("true").optional() }).parse(Object.fromEntries(url.searchParams));
+    return Response.json(await taste.crave(user, { craving, saved: !!saved, reels: !!reels }, await extra()));
   }
   if (is("POST", "crave/vote")) {
     const { dish_id, liked } = z.object({ dish_id: z.string(), liked: z.boolean().nullable() }).parse(await body());
