@@ -60,11 +60,11 @@ export function allergensNamed(name: string): string[] {
   return known.length ? known : [name];
 }
 
-const WISH = /\b(want|wanna|need|order|get|give|show|find|send|bring|add|have|eat|with|includ\w*|extra|crav\w*|like|love|some(?:thing)?|try|please|chahiye|chaiye|khana|khilao|kuch|wal[aie]|dedo|dena|de do|(?<!hata )do$|bhej\w*|dal\w*|put|take|prefer|lots|looking|recommend|suggest|any(?!.* in )|best|cheapest|under|mang[aw]\w*|daal\w*)\b/i;
-const ABOUT_A_DISH = /\b(?:does|did|declared?|what'?s?|which|how|why|who|when|where|price|recipe|ingredients?|tell me|about|check|have you|do they|(?:should|can) i eat|kais[ai]|kitn[aei]|(?<!\b(?:that|which|it|there) )(?:is|are|has|contains?)|kya(?! (?:mujhe|main|aap|hum)\b))\b/i;
+const WISH = /\b(want|wanna|need|order|get|give|show|find|send|bring|add|have|eat|with|includ\w*|extra|crav\w*|like|love|some(?:thing)?|try|please|chahiye|chaiye|khana|khilao|kuch|wal[aie]|dedo|dena|de do|(?<!hata )do$|bhej\w*|dal\w*|put|take|prefer|lots|looking|recommend|suggest|any(?!.* in )|best|cheapest|under|mood|mann|mileg[aie]|milenge|mil(?:t[aie](?: hai)?| jayeg[aie]) kya|mang[aw]\w*|daal\w*)\b/i;
+const ABOUT_A_DISH = /\b(?:does|did|declared?|what'?s?|which|how|why|who|when|where|price|recipe|ingredients?|tell me|about|check|have you|do they|(?:should|can) i eat|kais[ai]|kitn[aei]|(?<!\b(?:that|which|it|there) )(?:is|are|has|contains?)|(?<!\bmil(?:eg[aie]|enge|t[aie](?: hai)?| jayeg[aie]) )kya(?! (?:mujhe|main|aap|hum)\b))\b/i;
 /** Ways to turn a dish down that say nothing about an allergy, so they stay out of REFUSAL. */
-const UNWANTED = /\b(?:cancel\w*|delete|hata\w*|cho?h?od\w*|rehne|minus|sans|less|nothing|neither|nor|non|stop|(?:similar to|(?:something|anything) like)|hate|rash|reaction|ate|was|rate|loves|leave|away|take (?:out|.* off))\b/i;
-const SWAPPED = /\b(?:replace|swap|change)\b.*?\b(?:with|for|to|by)\b|.*\bki jagah\b|\b(?:instead of|rather than|other than|except)\b.*/gi;
+const UNWANTED = /\b(?:cancel\w*|delete|hata\w*|cho?h?od\w*|rehne|minus|sans|less|nothing|neither|nor|non|stop|(?:similar to|(?:something|anything) like)|hate|rash(?:es)?|reactions?|ate|was|yesterday|rate|loves|leave|away|take (?:out|.* off))\b/i;
+const SWAPPED = /\b(?:replace|swap|change)\b.*?\b(?:with|for|to|by)\b|.*\bki jagah\b|.*\bke (?:alawa|siwa\w*)\b|\b(?:instead of|rather than|other than|except)\b.*/gi;
 /** A refusal of something that is no allergen: "without onions" still asks for the dish. */
 const HARMLESS = /\b(?:no|not|without|bina|free|don'?t|mat) (?:(?:too|very|so|any|much) )?(?:onions?|garlic|pya+z|lehsun|chill?i(?:es)?|spicy|mirch|capsicum|cutlery|delivery|problem|worries|rush|hurry|care|mind|forget|skip|bhooln\w*)\b(?: (?:and|or) (?:onions?|garlic)\b)?/gi;
 const CLAUSE = /[.;!?,\n]|\b(?:but|and|aur|lekin|magar|par|yet|still|(?:phir|fir) bhi|even (?:if|though)|despite)\b|(?<!n't |\b(?:not|never|to|you) )(?=\b(?:want|order|get|give|send|bring|show) (?!(?:kar\w*|do|de|dena)\b|करो|कर ))/i;
@@ -72,7 +72,7 @@ const LISTED = new RegExp(`^\\s*(?:(?:or|some|any|anything|with) )*(?:${Object.v
 /** The parts of a message that can ask for food: no refusals, no allergies, no questions about a dish. */
 export const wishes = (message: string) => {
   let refused = false; // "no nuts, eggs or milk": the list goes on after the comma
-  return latin(message).replace(/[‘’]/g, "'").replace(HARMLESS, " ").split(CLAUSE).map((part) => part.replace(SWAPPED, " ")).filter((part) => {
+  return latin(message).replace(/[‘’]/g, "'").replace(HARMLESS, " ").replace(/\bjis(?:me|mein)\b[^.;!?\n]*?\bna(?:hi)? ho\b/gi, " ").split(CLAUSE).map((part) => part.replace(SWAPPED, " ")).filter((part) => {
     if (!part.trim()) return false;
     const no = REFUSAL.test(part) || UNWANTED.test(part) || ALLERGY.test(part);
     refused = no ? Object.values(WORDS).some((w) => new RegExp(`\\b(${w})\\b`, "i").test(part)) : refused && LISTED.test(part);

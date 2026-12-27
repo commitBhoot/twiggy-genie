@@ -281,14 +281,14 @@ function priced(user: User, lines: Line[], r: Restaurant | undefined) {
 export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean };
 
 /** Puts a dish for `user` on `owner`'s cart. They differ only in a group order; the dish must suit the one eating it. */
-export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = [], owner = user, accept: string[] = []) {
+export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = [], owner = user, accept?: string[]) {
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 50) throw new AppError("Quantity must be a whole number from 0 to 50");
   const [dish] = await q<Dish>("select * from dishes where id=$1", [dish_id]);
   if (!dish) throw new AppError(`No dish ${dish_id}. ${USE_IDS}`, 404, "NOT_FOUND");
   const current = await cartLines(owner.id);
   const line = current.find((l) => l.id === dish_id && l.eater_id === user.id);
   const have = line?.quantity ?? 0;
-  const accepted = [...new Set([...(line?.accepted ?? []), ...accept])];
+  const accepted = [...new Set([...(line?.accepted ?? []), ...(accept ?? [])])];
   const next = mode === "set" ? quantity : have + quantity;
   if (next === 0) {
     await q("delete from cart_lines where owner_id=$1 and eater_id=$2 and dish_id=$3", [owner.id, user.id, dish_id]);
@@ -307,10 +307,12 @@ export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add
     if (!replace_cart) throw new AppError("Your cart has items from another restaurant. Ask the user, then retry with replace_cart=true", 409, "OTHER_RESTAURANT");
     await clearCart(user);
   }
-  // "add" increments in the database, so two adds at once both count
-  await q(`insert into cart_lines(owner_id, eater_id, dish_id, quantity, accepted) values($1,$2,$3,$4,$5) on conflict (owner_id, eater_id, dish_id) do update set
+  // "add" increments in the database, so two adds at once both count. A dish that needs its earlier tick is only
+  // changed, never put back: removed a moment ago, the tick went with it
+  if (blockReason(released(dish, accept ?? []), user, extra)) await q(`update cart_lines set quantity = ${mode === "add" ? "least(50, quantity + $4)" : "$4"} where owner_id=$1 and eater_id=$2 and dish_id=$3`, [owner.id, user.id, dish_id, quantity]);
+  else await q(`insert into cart_lines(owner_id, eater_id, dish_id, quantity, accepted) values($1,$2,$3,$4,$5) on conflict (owner_id, eater_id, dish_id) do update set
       accepted = (select coalesce(jsonb_agg(distinct a), '[]') from jsonb_array_elements(cart_lines.accepted || excluded.accepted) a), quantity =
-    ${mode === "add" ? "least(50, cart_lines.quantity + excluded.quantity)" : "excluded.quantity"}`, [owner.id, user.id, dish_id, quantity, JSON.stringify(accept)]);
+    ${accept ? "cart_lines.quantity" : mode === "add" ? "least(50, cart_lines.quantity + excluded.quantity)" : "excluded.quantity"}`, [owner.id, user.id, dish_id, quantity, JSON.stringify(accept ?? [])]);
   return viewCart(owner);
 }
 
@@ -327,8 +329,7 @@ export async function releaseAllergens(user: User, dish_id: string, allergens: s
   const [dish] = await q<Dish>("select * from dishes where id=$1", [dish_id]);
   const accept = allergens.filter((a) => dish?.allergens?.includes(a) && [...user.allergens, ...extra].includes(a));
   // a dish that is already there gets the tick, not a second portion
-  const have = (await cartLines(user.id)).find((l) => l.id === dish_id && l.eater_id === user.id)?.quantity;
-  return addToCart(user, { dish_id, replace_cart, mode: "set", quantity: have ?? 1 }, extra, user, accept);
+  return addToCart(user, { dish_id, replace_cart, mode: "set", quantity: 1 }, extra, user, accept);
 }
 
 /** Said again, an allergy counts again: it takes back what was ticked off before. Returns the dishes that now need a new tick. */

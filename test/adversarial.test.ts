@@ -13,7 +13,7 @@ for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_S
 
 const { COOKIE, createUser, createToken, updateProfile, userByToken } = await import("../lib/auth.ts");
 const { buildServer } = await import("../lib/mcp.ts");
-const { allergyClash, listOrders, statusAt, withdrawReleases } = await import("../lib/commerce.ts");
+const { addToCart, allergyClash, listOrders, releaseAllergens, statusAt, viewCart, withdrawReleases } = await import("../lib/commerce.ts");
 const { loadChat, onUserMessage, orderGate, runAgent, saveChat } = await import("../lib/agent.ts");
 const { isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
@@ -800,4 +800,14 @@ test("one user cannot stall everyone with a long or repeated text", async () => 
   assert.equal((await p.http("POST", "eval/token", { diet: "veg", allergens: Array(500).fill("egg") })).status, 400);
   assert.equal((await p.http("GET", `restaurants?query=${"abc ".repeat(200)}`)).status, 400);
   assert.ok(performance.now() - started < 1500);
+});
+
+test("a tick at the same moment as another cart change undoes neither", async () => {
+  const user = await userByToken(await createToken((await person({ diet: "nonveg", allergens: ["peanut"] })).id, true));
+  const tick = () => releaseAllergens(user, K.peanut, ["peanut"], undefined, []);
+  await tick();
+  await Promise.all([tick(), addToCart(user, { dish_id: K.peanut, quantity: 3, mode: "set" })]);
+  assert.equal((await viewCart(user)).items[0].quantity, 3);
+  await Promise.all([addToCart(user, { dish_id: K.peanut, quantity: 0, mode: "set" }), addToCart(user, { dish_id: K.peanut, quantity: 2, mode: "set" })]);
+  for (const i of (await viewCart(user)).items) assert.deepEqual(i.accepted_allergens, ["peanut"], "never back without its tick");
 });
