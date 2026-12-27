@@ -8,6 +8,8 @@ const LATIN: Record<string, string> = {
   मूंगफली: "peanut", मुंगफली: "peanut", मूंगफलियों: "peanut", पीनट: "peanut", पीनट्स: "peanuts", नट: "nut", नट्स: "nuts",
   सीफूड: "seafood", झींगा: "jhinga", झींगे: "jhinga", प्रॉन: "prawn", प्रॉन्स: "prawns", श्रिंप: "shrimp", केकडा: "crab", केकडे: "crab",
   सोया: "soya", सोय: "soy", टोफू: "tofu", काजू: "kaju", बादाम: "badam", अखरोट: "akhrot", पिस्ता: "pista", मेवा: "tree nuts", मेवे: "tree nuts",
+  पनीर: "paneer", मलाई: "malai", क्रीम: "cream", लस्सी: "lassi", ब्रेड: "bread", रोटी: "roti", नान: "naan", सूजी: "sooji", वीगन: "vegan",
+  मैं: "main", हम: "hum", हूं: "hoon", हैं: "hain", शुद्ध: "shudh", शाकाहारी: "shakahari", वेज: "veg", वेजिटेरियन: "vegetarian", जैन: "jain", नॉन: "non", खाता: "khata", खाती: "khati", खाते: "khate", ज्यादा: "zyada", नीचे: "neeche", दिक्कत: "dikkat",
   एलर्जी: "allergy", अलर्जी: "allergy", ऐलर्जी: "allergy", एलर्जिक: "allergic", एलर्जीक: "allergic",
   नहीं: "nahi", नही: "nahi", मत: "mat", बिना: "bina", बगैर: "bagair", नो: "no", फ्री: "free", लेकिन: "but",
   के: "ke", अंदर: "andar", अन्दर: "andar", से: "se", कम: "kam", तक: "tak", अंडर: "under", बजट: "budget",

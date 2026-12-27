@@ -3,7 +3,7 @@ import type { User } from "./auth.ts";
 import { remember } from "./cache.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { blockReason, HIGH_VALUE, type Dish } from "./guard.ts";
+import { blockReason, HIGH_VALUE, stricter, type Dish } from "./guard.ts";
 import { rank } from "./rank.ts";
 
 const CONFIRM_MINUTES = 5;
@@ -157,12 +157,13 @@ export async function dishDetails(user: User, dishId: string, extra: string[] = 
   };
 }
 
-type Line = Dish & { quantity: number; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[] };
+type Line = Dish & { quantity: number; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[]; eater_said: User["diet"] | null };
 
 async function cartLines(userId: number) {
   // "offset 0" makes Postgres look up each dish and person by id. Left to choose, it read all 3,000 dishes, or every user, for one cart
   return q<Line>(`select d.*, c.quantity, c.eater_id, e.name as eater_name, e.diet as eater_diet, e.allergens as eater_allergens,
-      coalesce((select state->'avoid' from chats where user_id = e.id), '[]'::jsonb) as eater_avoid
+      coalesce((select state->'avoid' from chats where user_id = e.id), '[]'::jsonb) as eater_avoid,
+      (select state->>'diet' from chats where user_id = e.id) as eater_said
     from cart_lines c cross join lateral (select * from dishes where id = c.dish_id offset 0) d
     cross join lateral (select * from users where id = c.eater_id offset 0) e
     where c.owner_id=$1 order by c.eater_id <> c.owner_id, c.eater_id, d.id`, [userId]);
@@ -245,7 +246,7 @@ async function checkedCart(user: User, extra: string[]) {
   if (!lines.length) throw new AppError("Your cart is empty", 409, "EMPTY_CART");
   for (const line of lines) {
     const own = line.eater_id === user.id;
-    const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: line.eater_diet, allergens: line.eater_allergens }, line.eater_avoid);
+    const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: stricter(line.eater_diet, line.eater_said), allergens: line.eater_allergens }, line.eater_avoid);
     if (reason) {
       // the host must not learn a friend's allergy or diet from a refusal
       throw new AppError(own ? `Cannot order: ${line.name} ${reason}. Remove it first`

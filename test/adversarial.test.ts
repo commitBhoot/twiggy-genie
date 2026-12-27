@@ -14,7 +14,7 @@ for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_S
 const { createUser, createToken, updateProfile, userByToken } = await import("../lib/auth.ts");
 const { buildServer } = await import("../lib/mcp.ts");
 const { listOrders, statusAt } = await import("../lib/commerce.ts");
-const { loadChat, onUserMessage, orderGate, runAgent } = await import("../lib/agent.ts");
+const { loadChat, onUserMessage, orderGate, runAgent, saveChat } = await import("../lib/agent.ts");
 const { isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
 const api = await import("../app/api/[...path]/route.ts");
@@ -234,35 +234,73 @@ test("other common ways to state a price limit are read", () => {
   assert.deepEqual(cases.filter(([text, cap]) => statedCap(text) !== cap).map(([text]) => `${text} -> ${statedCap(text)}`), []);
 });
 
-test("price limits written after the number, or as a comparison, are read too", () => {
+test("price limits are read however they are written, and nothing else is taken for one", () => {
   const cases: [string, number | null][] = [["300 max", 300], ["biryani, 300 rs max please", 300], ["cheaper than 300", 300], ["not above 300", 300], ["max total of rs 250", 250],
-    ["I have only 300 rupees", 300], ["₹300 limit", 300], ["300 or less", 300], ["30 min max", null], ["max 30 minutes", null], ["dosa from Dosa Point 35", null], ["over 300 is fine", null]];
+    ["I have only 300 rupees", 300], ["₹300 limit", 300], ["300 or less", 300], ["under 300rs", 300], ["under 1k", 1000], ["300 ka budget hai", 300], ["don't spend more than 300", 300],
+    ["300 se zyada nahi", 300], ["300 से ज्यादा नहीं", 300], ["budget 500. no wait, under 300", 300], ["under 150 mini idli", 150], ["under 200 mint mojito", 200],
+    ["30 min max", null], ["max 30 minutes", null], ["dosa from Dosa Point 35", null], ["over 300 is fine", null], ["not under 300", null], ["up to 50% off", null], ["under 500 calories", null],
+    ["within 500 meters", null], ["we have only 12 plates", null], ["I only have 10 guests", null], ["arrive in 30 max", null], ["by 8:30 max", null], ["10:30 tak bhej do", null]];
   assert.deepEqual(cases.filter(([text, cap]) => statedCap(text) !== cap).map(([text]) => `${text} -> ${statedCap(text)}`), []);
 });
 
-test("an allergy to a food counts as its allergen, a wish to skip that food does not", () => {
+test("an allergy to a food counts as its allergen, the dish ordered next to it does not", () => {
   const cases: [string, string[]][] = [["I'm allergic to paneer", ["dairy"]], ["allergic to cream and mayonnaise", ["dairy", "egg"]], ["naan gives me an allergy", ["gluten"]],
-    ["I am vegan", ["dairy", "egg"]], ["something vegan please", ["dairy", "egg"]], ["no paneer please", []], ["I am not vegan", []], ["non-vegan is fine", []]];
-  for (const [text, allergens] of cases) assert.deepEqual(statedAllergens(text), allergens, text);
+    ["No bread please. I have an allergy", ["gluten"]], ["I have an allergy so I don't want bread", ["gluten"]], ["मुझे पनीर से एलर्जी है", ["dairy"]], ["I have celiac disease", ["gluten"]], ["eggless cake please", ["egg"]],
+    ["I can't eat these: 1. peanuts 2. eggs", ["egg", "peanut"]], ["I am vegan", ["dairy", "egg"]], ["something vegan please", ["dairy", "egg"]],
+    ["no paneer please", []], ["no allergies, paneer tikka please", []], ["I'm allergic to peanuts, get me 2 naan and dal", ["peanut"]], ["any allergy info for the bread pakora?", []], ["boneless butter chicken", []],
+    ["I am not vegan", []], ["I'm no longer vegan", []], ["non-vegan is fine", []]];
+  assert.deepEqual(cases.map(([text]) => [text, statedAllergens(text)]), cases);
 });
 
-test("a diet stated in chat is read, a dish that names one is not", () => {
+test("a diet stated in chat is read, a dish or a person that names one is not", () => {
   const cases: [string, string | null][] = [["I'm vegetarian", "veg"], ["I am a strict vegetarian", "veg"], ["i am vegan", "veg"], ["we are Jain", "jain"], ["main shakahari hoon", "veg"], ["main pure veg hoon", "veg"], ["I'm eggetarian", "eggetarian"],
-    ["main veg biryani lunga", null], ["veg biryani please", null], ["I am not vegetarian", null], ["jain food", null], ["I'm hungry", null]];
-  for (const [text, diet] of cases) assert.equal(statedDiet(text), diet, text);
+    ["मैं शाकाहारी हूं", "veg"], ["हम जैन हैं", "jain"], ["we are vegetarians", "veg"], ["I'm actually vegeterian", "veg"], ["I don't eat meat", "veg"], ["non veg nahi khata", "veg"], ["I'm vegetarian, actually I'm Jain", "jain"],
+    ["main veg biryani lunga", null], ["veg biryani please", null], ["I am not vegetarian", null], ["jain food", null], ["I'm hungry", null], ["we are veg and nonveg both", null], ["I'm veg pizza lover", null], ["I am Jain's friend", null]];
+  assert.deepEqual(cases.map(([text]) => [text, statedDiet(text)]), cases);
 });
 
-test("a diet stated in chat holds on every screen and never loosens the profile", async () => {
+test("laughter is no yes, a thumbs-up of any colour is", () => {
+  assert.ok(!isYes("ha ha") && !isYes("ha ha ha") && !isYes("👍 but no onion"));
+  assert.ok(isYes("haan") && isYes("👍🏽") && isYes("confirm the order"));
+});
+
+test("a diet stated in chat holds on every screen, for other assistants, in a friend's group and when two messages overlap", async () => {
+  const tell = async (user: { id: number }, ...said: string[]) => {
+    const state = await loadChat(user.id);
+    for (const text of said) onUserMessage(state, text);
+    await saveChat(user.id, state);
+    return state;
+  };
   for (const [diet, said] of [["nonveg", "I'm vegetarian"], ["jain", "I am vegetarian"]] as const) {
     const user = await person({ diet, allergens: [] });
-    const state = await loadChat(user.id);
-    onUserMessage(state, said);
-    onUserMessage(state, "show me something spicy");
-    assert.equal(state.diet, "veg", "still there two messages later"); assert.equal(stricter(diet, state.diet), diet === "jain" ? "jain" : "veg");
-    await q("insert into chats values($1,$2) on conflict (user_id) do update set state=excluded.state", [user.id, JSON.stringify(state)]);
+    const state = await tell(user, said, "show me something spicy");
+    assert.equal(stricter(diet, state.diet), diet === "jain" ? "jain" : "veg", "still there a message later");
     const { results } = (await user.http("GET", "restaurants?limit=20")).body;
     assert.ok(results.length && results.every((r: any) => r.dishes.every((d: any) => d.veg_type === "veg")), said);
   }
+
+  const user = await person({ diet: "nonveg", allergens: [] });
+  const slow = await loadChat(user.id);
+  onUserMessage(slow, "show me something spicy");
+  await tell(user, "I'm vegetarian and allergic to peanuts");
+  await saveChat(user.id, slow);
+  const kept = await loadChat(user.id);
+  assert.deepEqual([kept.diet, kept.avoid], ["veg", ["peanut"]], "an older answer that ends later must not undo it");
+  const mcp = await import("../app/mcp/route.ts");
+  for (const dish_id of [K.chicken, K.peanut]) {
+    const response = await mcp.POST(new Request("http://localhost/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_to_cart", arguments: { dish_id } } }),
+      headers: { authorization: `Bearer ${await createToken(user.id)}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" } }));
+    assert.match(JSON.stringify(await response.json()), /UNSAFE_DISH/, dish_id);
+  }
+
+  const [host, friend] = [await person({ diet: "nonveg", allergens: [] }), await person({ diet: "nonveg", allergens: [] })];
+  await host.call("add_to_cart", { dish_id: K.plain });
+  const { group_id: id } = (await host.http("POST", "group")).body;
+  await friend.http("POST", `groups/${id}/join`);
+  const added = await friend.http("POST", `groups/${id}/dishes`, { dish_id: K.chicken, quantity: 1 });
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  await tell(friend, "I'm vegetarian");
+  assert.match((await host.call("preview_order")).error, /UNSAFE_DISH/);
 });
 
 test("a token request may spell diet, allergens and city its own way, but nothing unknown is guessed", async () => {
@@ -272,7 +310,8 @@ test("a token request may spell diet, allergens and city its own way, but nothin
   const b = await make({ diet: "vegan", allergens: ["nuts"] });
   assert.deepEqual([b.diet, [...b.allergens].sort()], ["veg", ["dairy", "egg", "peanut", "tree_nut"]]);
   assert.deepEqual((await make({ diet: "non-veg", allergens: ["none"] })).allergens, []);
-  for (const bad of [{ diet: "keto" }, { diet: "veg", allergens: ["sesame"] }, { diet: "veg", city: "Paris" }, { allergens: [] }, null, "x"]) await assert.rejects(make(bad as object), JSON.stringify(bad));
+  for (const bad of [{ diet: "keto" }, { diet: "veg", allergens: ["sesame"] }, { diet: "veg", city: "Paris" }, { allergens: [] }, null, "x", { diet: ["veg"] }, { diet: "vegan", allergens: 5 }, { diet: { toString: 1 } },
+    { diet: "veg", city: ["pune"] }, { diet: "veg", allergens: Array(51).fill("milk") }]) await assert.rejects(make(bad as object), { name: "ZodError" }, JSON.stringify(bad).slice(0, 60));
 });
 
 test("a time range is not read as a price limit, and hours are a time limit", () => {

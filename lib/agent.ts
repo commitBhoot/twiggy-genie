@@ -5,7 +5,7 @@ import { audit, audited } from "./audit.ts";
 import { listOrders, recordFirstApproval } from "./commerce.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { HIGH_VALUE, isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } from "./guard.ts";
+import { HIGH_VALUE, isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter, STRICTER } from "./guard.ts";
 import { buildServer } from "./mcp.ts";
 
 type Message = { role: string; content: string | null; tool_calls?: any[]; tool_call_id?: string };
@@ -137,10 +137,12 @@ export async function loadChat(userId: number): Promise<ChatState> {
 }
 
 // allergies are merged, never replaced, so one stated while another reply is running is kept
-const saveChat = (userId: number, state: ChatState) =>
-  q(`insert into chats values($1,$2) on conflict (user_id) do update set state = jsonb_set(excluded.state, '{avoid}',
+export const saveChat = (userId: number, state: ChatState) =>
+  q(`insert into chats values($1,$2) on conflict (user_id) do update set state = jsonb_set(excluded.state || case
+      when array_position($3::text[], chats.state->>'diet') > array_position($3::text[], coalesce(excluded.state->>'diet', 'nonveg'))
+      then jsonb_build_object('diet', chats.state->'diet') else '{}'::jsonb end, '{avoid}',
     coalesce((select jsonb_agg(distinct a) from jsonb_array_elements((chats.state->'avoid') || (excluded.state->'avoid')) a), '[]'))`,
-  [userId, JSON.stringify(state)]);
+  [userId, JSON.stringify(state), STRICTER]);
 
 /** Limits and approval belong to one order, so they end when it is placed outside the chat. */
 export const endOrderInChat = (userId: number) =>

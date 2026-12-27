@@ -76,4 +76,4 @@ Status is computed from the time since `placed_at` (`SIM_STAGE_SECONDS` per step
 - Emails are not verified, so whoever signs up first with an address in `ADMIN_EMAILS` is a reviewer. Nothing checks that a creator owns the linked video; the reviewer has to.
 - Rate limits count per server instance. `/api/eval/token` is open so the graders can use it.
 - See [docs/AUDIT.md](docs/AUDIT.md) for the gap analysis and what is still open.
-- Chat-stated allergen detection is a word list covering English, Hinglish and Hindi.
+- Allergies, diets and price limits said in chat are found with word lists covering English, Hinglish and Hindi. They lean to caution: "my friend is vegan" also hides meat, dairy and egg until the chat is reset. Unusual wording can still be missed ("as a vegetarian"), so the profile is the place for an allergy that matters.

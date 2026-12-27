@@ -168,7 +168,7 @@ export function buildServer(user: User, extra: string[] = []) {
     server.registerTool(name, { description, inputSchema, outputSchema }, async (args: any) => {
       try {
         const result = (await audited(user.id, name, () => {
-          const named: string[] = (args.exclude_allergens ?? []).flatMap(allergensNamed);
+          const named: string[] = (args.exclude_allergens ?? []).filter((a: string) => !/^\s*(none)?\s*$/i.test(a)).flatMap(allergensNamed);
           const unknown = named.filter((a) => !(ALLERGENS as readonly string[]).includes(a));
           if (unknown.length) throw new AppError(`Restaurants do not declare ${unknown.join(", ")}, so it cannot be checked. Tell the user that before suggesting any dish. Known allergens: ${ALLERGENS.join(", ")}`, 400, "UNKNOWN_ALLERGEN");
           return run({ user, extra: [...extra, ...named] }, args.exclude_allergens ? { ...args, exclude_allergens: named } : args);

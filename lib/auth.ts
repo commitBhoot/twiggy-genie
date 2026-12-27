@@ -37,10 +37,10 @@ const CITY_WORDS: Record<string, string> = { ...Object.fromEntries(CITIES.map((c
 /** Other programs write "Vegetarian", "peanuts" or "Bangalore" and mean what we know. Whatever is still unknown is refused below, never guessed. */
 function readProfile(input: unknown) {
   const p = { ...(input as Record<string, unknown>) };
-  const word = (v: unknown) => String(v).trim().toLowerCase().replace(/[\s_-]+/g, " ");
-  if (Array.isArray(p.allergens)) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
+  const word = (v: unknown) => (typeof v === "string" ? v : "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  if (Array.isArray(p.allergens) && p.allergens.length <= 50) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
   // vegan is no diet of the dataset, but it is exactly these three rules
-  if (word(p.diet) === "vegan") p.allergens = [...new Set([...((p.allergens as string[] | undefined) ?? []), "dairy", "egg"])];
+  if (word(p.diet) === "vegan" && Array.isArray(p.allergens ??= [])) p.allergens = [...new Set([...(p.allergens as string[]), "dairy", "egg"])];
   p.diet = DIET_WORDS[word(p.diet)] ?? p.diet;
   p.city = CITY_WORDS[word(p.city)] ?? p.city;
   if (typeof p.budget === "string" && /^\d+$/.test(p.budget)) p.budget = Number(p.budget);

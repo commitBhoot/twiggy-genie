@@ -1,5 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { loadChat } from "../../lib/agent.ts";
 import { userByToken } from "../../lib/auth.ts";
+import { stricter } from "../../lib/guard.ts";
 import { rateLimit } from "../../lib/limit.ts";
 import { buildServer } from "../../lib/mcp.ts";
 
@@ -22,7 +24,9 @@ export async function POST(request: Request) {
   }
   // stateless: a fresh server per request works on serverless and cannot leak state between users
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  await buildServer(user).connect(transport);
+  // an allergy or diet told to Genie holds for this person's other assistants too
+  const said = await loadChat(user.id);
+  await buildServer({ ...user, diet: stricter(user.diet, said.diet) }, said.avoid).connect(transport);
   return transport.handleRequest(request);
 }
 
