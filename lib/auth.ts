@@ -41,7 +41,8 @@ export function readProfile(input: unknown) {
   const p = { ...(input as Record<string, unknown>) };
   const word = (v: unknown) => (typeof v === "string" ? v : "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
   p.allergens = typeof p.allergens === "string" ? p.allergens.split(",") : p.allergens ?? undefined;
-  if (Array.isArray(p.allergens) && p.allergens.length <= 50) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
+  if (Array.isArray(p.allergens) && p.allergens.length > 50) p.allergens = "more than 50"; // not a list, so refused below without a look at each entry
+  if (Array.isArray(p.allergens)) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
   // vegan is no diet of the dataset, but it is exactly these three rules
   if (word(p.diet) === "vegan" && Array.isArray(p.allergens ??= [])) p.allergens = [...new Set([...(p.allergens as string[]), "dairy", "egg"])];
   p.diet = DIET_WORDS[word(p.diet)] ?? p.diet;

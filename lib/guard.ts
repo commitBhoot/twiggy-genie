@@ -119,6 +119,7 @@ const FILLER = "please|pls|thanks|thank you|now|ji|it|no problem";
 /** True only when the whole message is agreement: a question or any other request never opens the order gate. */
 export function isYes(text: string) {
   const words = latin(text).replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "").toLowerCase().replace(/[,.!]+/g, " ").replace(/\s+/g, " ").trim();
+  if (words.length > 100) return false; // no bare yes is longer, and the pattern below doubles its work with every repeat
   if (/^ha( ha)+$/.test(words)) return false; // laughter
   return new RegExp(`^((${FILLER}) )*(${YES})( (${YES}|${FILLER}))*$`).test(words);
 }

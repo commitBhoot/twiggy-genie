@@ -791,3 +791,13 @@ test("a wish for one's own allergen is met with a warning and safe dishes", asyn
     assert.equal(await allergyClash(user, other), null, other);
   }
 });
+
+test("one user cannot stall everyone with a long or repeated text", async () => {
+  const started = performance.now();
+  assert.equal(isYes("confirm order it ".repeat(60) + "x"), false);
+  const p = await person();
+  assert.equal((await p.http("POST", "eval/token", { diet: "veg", allergens: Array(200_000).fill(1) })).status, 413);
+  assert.equal((await p.http("POST", "eval/token", { diet: "veg", allergens: Array(500).fill("egg") })).status, 400);
+  assert.equal((await p.http("GET", `restaurants?query=${"abc ".repeat(200)}`)).status, 400);
+  assert.ok(performance.now() - started < 1500);
+});

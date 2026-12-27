@@ -11,7 +11,7 @@ import * as group from "../../../lib/group.ts";
 import { refreshShorts } from "../../../lib/shorts.ts";
 import * as taste from "../../../lib/taste.ts";
 import { AppError } from "../../../lib/errors.ts";
-import { rateLimit } from "../../../lib/limit.ts";
+import { bodyText, rateLimit } from "../../../lib/limit.ts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,7 +20,7 @@ const credentials = z.object({ email: z.string().trim().email().max(200), passwo
 
 const number = z.coerce.number().optional();
 const searchFilters = z.object({
-  query: z.string().optional(), cuisine: z.string().optional(), veg_only: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  query: z.string().max(80).optional(), cuisine: z.string().optional(), veg_only: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   max_price: number, min_rating: number, max_eta_minutes: number, min_spice: number, max_spice: number, limit: z.coerce.number().int().min(1).max(20).optional(),
 });
 const session = (token: string, maxAge = 30 * 86400) =>
@@ -54,7 +54,10 @@ async function route(request: Request, path: string[]): Promise<Response> {
   const [a, b, c] = path;
   const is = (m: string, pattern: string) =>
     method === m && pattern.split("/").length === path.length && pattern.split("/").every((p, i) => p === "*" || p === path[i]);
-  const body = async () => (await request.json().catch(() => ({}))) as any;
+  const body = async () => {
+    const text = await bodyText(request, 16_384);
+    try { return JSON.parse(text) as any; } catch { return {}; }
+  };
   const url = new URL(request.url);
 
   if (is("POST", "auth/signup") || is("POST", "auth/login")) {
@@ -74,6 +77,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
 
   const token = auth.readToken(request);
   const user = { ...(await auth.userByToken(token)) };
+  rateLimit(`api:${user.id}`, 300);
   const logged = <T>(action: string, run: () => Promise<T>) => audited(user.id, action, run);
   /** What was said in the chat counts on every screen: the stricter diet from here on, and the allergies returned. */
   const extra = async () => {

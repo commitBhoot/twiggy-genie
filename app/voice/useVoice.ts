@@ -32,11 +32,11 @@ const browserRecognition = (): any => (globalThis as any).SpeechRecognition ?? (
 /** Splits a reply into short plain sentences: Chrome cuts off long speech, and each one gets its own language. */
 export function speechParts(markdown: string): string[] {
   return markdown
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^[ \t]*[-:| ]{3,}$/gm, "")
+    .replace(/!?\[([^[\]]*)\]\([^()]*\)/g, "$1")
+    .replace(/^[-:| \t]{3,}$/gm, "")
     .replace(/^[ \t]*(#{1,6}|[-*+>])[ \t]+/gm, "")
     .replace(/^[ \t]*\||\|[ \t]*$/gm, "")
-    .replace(/[ \t]*\|[ \t]*/g, ", ")
+    .replace(/(?<![ \t])[ \t]*\|[ \t]*/g, ", ")
     .replace(/[*`#]+|~~/g, "")
     .replace(/_/g, " ")
     .replace(/([.!?।])\s+/g, "$1\n") // needs the space, so a price like 249.50 stays whole

@@ -2,7 +2,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { loadChat } from "../../lib/agent.ts";
 import { userByToken } from "../../lib/auth.ts";
 import { stricter } from "../../lib/guard.ts";
-import { rateLimit } from "../../lib/limit.ts";
+import { bodyText, rateLimit } from "../../lib/limit.ts";
 import { buildServer } from "../../lib/mcp.ts";
 
 export const dynamic = "force-dynamic";
@@ -10,10 +10,14 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  let user;
+  let user, text;
   try {
     user = await userByToken(token);
-    rateLimit(`mcp:${user.id}`, 300);
+    text = await bodyText(request, 65_536);
+    let sent: unknown;
+    try { sent = JSON.parse(text); } catch { /* the transport answers this */ }
+    // every message in a batch counts, or one request could hold thousands of calls
+    for (const _ of Array.isArray(sent) ? sent : [sent]) rateLimit(`mcp:${user.id}`, 300);
   } catch (error) {
     const status = (error as { status?: number }).status ?? 500;
     if (status === 500) console.error(error);
@@ -30,7 +34,7 @@ export async function POST(request: Request) {
   // the protocol wants both types in Accept; plain HTTP clients leave them out, and the answer is JSON either way
   const headers = new Headers(request.headers);
   headers.set("accept", "application/json, text/event-stream");
-  return transport.handleRequest(new Request(request, { headers }));
+  return transport.handleRequest(new Request(request.url, { method: "POST", headers, body: text }));
 }
 
 const notAllowed = () => new Response(null, { status: 405, headers: { Allow: "POST" } });

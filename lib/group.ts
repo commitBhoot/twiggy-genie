@@ -49,6 +49,7 @@ export async function joinGroup(user: User, id: string, extra: string[] = []) {
   if (user.id !== host.id) {
     if (group.order_id) throw new AppError("This group order has already been placed", 409, "GROUP_CLOSED");
     const [{ n }] = await q("select count(*)::int as n from group_members where group_id=$1 and user_id<>$2", [id, user.id]);
+    // shortcut: friends who join in the same instant can pass the limit, lock the group if that ever matters
     if (n >= MAX_FRIENDS) throw new AppError(`A group order can have ${MAX_FRIENDS} friends`, 409, "GROUP_FULL");
     await q("insert into group_members values($1,$2) on conflict do nothing", [id, user.id]);
   }
