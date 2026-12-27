@@ -60,6 +60,38 @@ export function allergensNamed(name: string): string[] {
   return known.length ? known : [name];
 }
 
+const WISH = /\b(want|wanna|need|order|get|give|show|find|send|bring|add|have|eat|with|includ\w*|extra|crav\w*|like|love|some(?:thing)?|try|please|chahiye|chaiye|khana|khilao|kuch|wal[aie]|dedo|dena|de do|(?<!hata )do$|bhej\w*|dal\w*|put|take|prefer|lots|looking|recommend|suggest|any(?!.* in )|best|cheapest|under|mang[aw]\w*|daal\w*)\b/i;
+const ABOUT_A_DISH = /\b(?:does|did|declared?|what'?s?|which|how|why|who|when|where|price|recipe|ingredients?|tell me|about|check|have you|do they|(?:should|can) i eat|kais[ai]|kitn[aei]|(?<!\b(?:that|which|it|there) )(?:is|are|has|contains?)|kya(?! (?:mujhe|main|aap|hum)\b))\b/i;
+/** Ways to turn a dish down that say nothing about an allergy, so they stay out of REFUSAL. */
+const UNWANTED = /\b(?:cancel\w*|delete|hata\w*|cho?h?od\w*|rehne|minus|sans|less|nothing|neither|nor|non|stop|(?:similar to|(?:something|anything) like)|hate|rash|reaction|ate|was|rate|loves|leave|away|take (?:out|.* off))\b/i;
+const SWAPPED = /\b(?:replace|swap|change)\b.*?\b(?:with|for|to|by)\b|.*\bki jagah\b|\b(?:instead of|rather than|other than|except)\b.*/gi;
+/** A refusal of something that is no allergen: "without onions" still asks for the dish. */
+const HARMLESS = /\b(?:no|not|without|bina|free|don'?t|mat) (?:(?:too|very|so|any|much) )?(?:onions?|garlic|pya+z|lehsun|chill?i(?:es)?|spicy|mirch|capsicum|cutlery|delivery|problem|worries|rush|hurry|care|mind|forget|skip|bhooln\w*)\b(?: (?:and|or) (?:onions?|garlic)\b)?/gi;
+const CLAUSE = /[.;!?,\n]|\b(?:but|and|aur|lekin|magar|par|yet|still|(?:phir|fir) bhi|even (?:if|though)|despite)\b|(?<!n't |\b(?:not|never|to|you) )(?=\b(?:want|order|get|give|send|bring|show) (?!(?:kar\w*|do|de|dena)\b|करो|कर ))/i;
+const LISTED = new RegExp(`^\\s*(?:(?:or|some|any|anything|with) )*(?:${Object.values(WORDS).join("|")}|${Object.values(FOODS).join("|")})\\b(?! (?:chicken|biryani|fried|curry|masala|butter|tikka))`, "i");
+/** The parts of a message that can ask for food: no refusals, no allergies, no questions about a dish. */
+export const wishes = (message: string) => {
+  let refused = false; // "no nuts, eggs or milk": the list goes on after the comma
+  return latin(message).replace(/[‘’]/g, "'").replace(HARMLESS, " ").split(CLAUSE).map((part) => part.replace(SWAPPED, " ")).filter((part) => {
+    if (!part.trim()) return false;
+    const no = REFUSAL.test(part) || UNWANTED.test(part) || ALLERGY.test(part);
+    refused = no ? Object.values(WORDS).some((w) => new RegExp(`\\b(${w})\\b`, "i").test(part)) : refused && LISTED.test(part);
+    return !no && !refused && !ABOUT_A_DISH.test(part);
+  });
+};
+/** Allergens a wish asks for by name ("something with peanuts"), and the word used. `food` marks a dish made of it (paneer), not the allergen itself. */
+export function wishedAllergens(part: string) {
+  if (!WISH.test(part.trim())) return [];
+  part = part.replace(/\b(pea ?nut|nut|cocoa|almond|cashew) butter\b|\b(coconut|almond|soya?|oat|cashew) milk\b/gi, "$1$2");
+  return Object.entries(WORDS).flatMap(([allergen, words]) => {
+    const word = part.match(new RegExp(`\\b(${words})\\b`, "i"))?.[0];
+    const food = !word && FOODS[allergen] ? part.match(new RegExp(`\\b(${FOODS[allergen]})\\b`, "i"))?.[0] : undefined;
+    return word || food ? [{ allergen, word: (word ?? food)!.toLowerCase().replace(/s$/, ""), food: !word }] : [];
+  });
+}
+/** A repeat of the last wish without naming it again. */
+export const insists = (message: string) => /(?<!(?:n't|\bnot) )\b(?:want|have|take|give|add|order|get|send)\b(?: me)? (?:it|that|this|them)\b(?: to me)? (?:any ?ways?|regardless)\b|\bstill (?:want|need|give|order|add|wanna)(?: have)?(?: me)? (?:it|that|this|them)\b|\brelease (?:my|the)(?: \w+)? allergy|\b(?:phir|fir) bhi (?:mujhe )?(?:wahi )?(?:chahiye|de|do)\b|\bwahi chahiye|\bi insist\b|\btake the risk\b|^\W*(?:(?:yes|no|but|ok|i)\W+)*(?:(?:don'?t|do not) care\W*)?(?:(?:i )?want it|(?:just )?give (?:it|it to me))?(?<=care|it|me)\W*$/i.test(latin(message).replace(/[‘’]/g, "'"));
+
 type Diet = User["diet"];
 export const STRICTER: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
 /** The stricter of two diets: what is said in a chat can only add to the profile. */

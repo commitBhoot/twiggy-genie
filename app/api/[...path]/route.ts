@@ -63,7 +63,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
     const { email, password } = credentials.parse(input);
     rateLimit(`auth:${address(request)}:${email.toLowerCase()}`, 10); // password guessing on one account
     const id = b === "signup" ? await auth.createUser(email, password, input.profile) : await auth.login(email, password);
-    return Response.json({ ok: true }, { headers: { "Set-Cookie": session(await auth.createToken(id)) } });
+    return Response.json({ ok: true }, { headers: { "Set-Cookie": session(await auth.createToken(id, true)) } });
   }
   // open by design: the brief's automated tests use it to create throwaway users
   if (is("POST", "eval/token")) {
@@ -87,11 +87,18 @@ async function route(request: Request, path: string[]): Promise<Response> {
     return Response.json({ ok: true }, { headers: { "Set-Cookie": session("", 0) } });
   }
   if (is("GET", "me")) {
-    const { session: _, id: __, lat: ___, lng: ____, ...profile } = user;
+    const { session: _, web: _____, id: __, lat: ___, lng: ____, ...profile } = user;
     return Response.json(profile);
   }
   if (is("PUT", "me")) {
-    await auth.updateProfile(user.id, await body());
+    const input = await body();
+    const { allergens, diet }: Pick<auth.User, "allergens" | "diet"> = auth.readProfile(input);
+    // an AI client may add an allergy or a stricter diet, never take one away
+    if (!user.web && (user.allergens.some((a) => !allergens.includes(a)) || stricter(diet, user.diet) !== diet)) {
+      throw new AppError("Only the user can remove an allergy or loosen the diet, signed in on the Twiggy site. If you are, sign out and in again, then retry", 403, "USER_ONLY");
+    }
+    await auth.updateProfile(user.id, input);
+    await shop.withdrawReleases(user.id, allergens.filter((a) => !user.allergens.includes(a)));
     return Response.json({ ok: true });
   }
   if (is("POST", "me/token")) return Response.json({ token: await auth.createToken(user.id) });
@@ -154,6 +161,12 @@ async function route(request: Request, path: string[]): Promise<Response> {
     }).parse(await body());
     return Response.json(await logged("add_to_cart", async () => shop.addToCart(user, change, await extra())));
   }
+  if (is("POST", "cart/release")) {
+    // a person's own tick in the app, so a token made for an AI client is turned away
+    if (!user.web || request.headers.has("authorization")) throw new AppError("Only you can release an allergy, signed in on the Twiggy site. Sign out and in again, then retry", 403, "USER_ONLY");
+    const { dish_id, allergens, replace_cart } = z.object({ dish_id: z.string(), allergens: z.array(z.string()).min(1).max(20), replace_cart: z.boolean().optional() }).parse(await body());
+    return Response.json(await logged("release_allergy", async () => shop.releaseAllergens(user, dish_id, allergens, replace_cart, await extra())));
+  }
   if (is("DELETE", "cart")) return Response.json(await shop.clearCart(user));
 
   if (is("POST", "orders/preview")) return Response.json(await logged("preview_order", async () => shop.previewOrder(user, {}, await extra())));
@@ -197,6 +210,8 @@ async function route(request: Request, path: string[]): Promise<Response> {
     return Response.json(messages.filter((m) => (m.role === "user" || m.role === "assistant") && m.content));
   }
   if (is("DELETE", "chat")) {
+    // it also forgets the allergies and diet said in chat
+    if (!user.web) throw new AppError("Only the user can start a new chat, signed in on the Twiggy site. If you are, sign out and in again, then retry", 403, "USER_ONLY");
     await resetChat(user.id);
     return Response.json({ ok: true });
   }

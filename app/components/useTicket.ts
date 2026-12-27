@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api.ts";
 import type { Question } from "./Dialogs.tsx";
-import { isActive, mergeOrders, rupees, sameCart, STATUS_NAMES } from "./logic.ts";
+import { isActive, listed, mergeOrders, rupees, sameCart, STATUS_NAMES } from "./logic.ts";
 import type { Approval, Cart, CartItem, Order, Preview } from "./types.ts";
 
 type Tell = {
@@ -114,6 +114,11 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
   const add = ({ dish_id, name }: { dish_id: string; name: string }) => change(
     (replace_cart) => api<Cart>("cart", "POST", { dish_id, quantity: 1, mode: "add", replace_cart }), () => announce(`Added ${name} to your cart`)); // the bar at the bottom shows it
 
+  /** Only the tick in the allergy warning leads here. */
+  const release = ({ dish_id, name }: { dish_id: string; name: string }, allergens: string[]) => change(
+    (replace_cart) => api<Cart>("cart/release", "POST", { dish_id, allergens, replace_cart }),
+    () => note(`You released ${listed(allergens)} for ${name}. It is in your cart, and your allergy stays on for everything else`));
+
   /** A past order as it can be ordered today. What changed stays on screen until it is dismissed. */
   const reorder = (order: Order) => change(
     (replace_cart) => api<Cart & { changes: { name: string; change: string }[] }>(`orders/${order.order_id}/repeat`, "POST", { replace_cart }),
@@ -186,7 +191,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
   return {
     cart, approval, orders, railOrders: orders.filter((o) => onRail.includes(o.order_id)),
     served, clearServed: () => setServed(null),
-    add, reorder,
+    add, release, reorder,
     putAway: (order: Order) => setOnRail((ids) => ids.filter((id) => id !== order.order_id)),
     voidApproval: useCallback(() => setApproval(null), []),
     setQuantity, review, approve, cancel, refresh, fromTool,

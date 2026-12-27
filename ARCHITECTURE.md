@@ -29,6 +29,8 @@ so one request sent many times is never both approvals. Repeating a used id retu
 
 - A dish with no allergen record is refused to anyone with an allergy.
 - `blockReason` (allergens, diet) runs on search, menu, add to cart, preview and place.
+- A wish for the user's own allergen ("something with peanuts") is caught in code by `allergyClash`, before the model answers. The app then shows a warning with similar safe dishes.
+- Only the tick in that warning can release an allergy: `POST /api/cart/release`, with a session made by signing in on the site. A token handed to an AI client is refused, and the same token can add an allergy to the profile but not remove one. There is no MCP tool for it, and Genie cannot call it. The release sits on one cart line (`cart_lines.accepted`) and ends with it, the preview warns about it, and naming the allergy again in chat withdraws it. A dish without an allergen record cannot be released.
 - Allergens ruled out in chat ("no peanuts") are remembered for the conversation and enforced the same way.
 - So is a diet stated in chat ("I'm vegetarian"). It can only tighten the profile, never loosen it (`stricter` in `lib/guard.ts`). Vegan means no meat, dairy or egg.
 - An allergen that restaurants do not declare, such as sesame, is refused with `UNKNOWN_ALLERGEN` instead of being ignored.

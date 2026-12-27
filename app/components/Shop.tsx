@@ -13,9 +13,10 @@ import { Icon, Mark } from "./icons.tsx";
 import { plain } from "./logic.ts";
 import { enter, refocus } from "./Modal.tsx";
 import { Avatar, Sidebar } from "./Sidebar.tsx";
+import { AllergyModal } from "./Allergy.tsx";
 import { Served } from "./Served.tsx";
 import { TicketRail } from "./Ticket.tsx";
-import type { Place, Suggestions, User } from "./types.ts";
+import type { AllergyWarning, Place, Suggestions, User } from "./types.ts";
 import { useChat } from "./useChat.ts";
 import { useTicket } from "./useTicket.ts";
 
@@ -36,6 +37,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [live, setLive] = useState("");
   // the ticket and the account are panels over the page
   const [panel, setPanel] = useState<"menu" | "ticket" | null>(null);
+  const [warning, setWarning] = useState<AllergyWarning | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
   const chat = useChat();
@@ -107,6 +109,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     setLive("Genie is working");
     chat.send(message, spoken, {
       onTool: ticket.fromTool,
+      onAllergy: (w) => { setDishId(null); setWarning(w); }, // a message after the tick must not hide behind an open dish
       onDone: (reply, error) => {
         setLive(error || `Genie: ${plain(reply)}`);
         if (reply && !error && latest.current.voice.voiceReplies && latest.current.tab === "genie") latest.current.voice.speak(reply);
@@ -193,6 +196,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
       <p className="sr-only" role="status">{live}</p>
 
       {dishId && <DishModal dishId={dishId} open={setDishId} add={ticket.add} onClose={() => setDishId(null)} />}
+      {warning && <AllergyModal key={warning.options.map((o) => o.dish_id).join()} warning={warning} add={ticket.add} release={ticket.release} onClose={() => setWarning(null)} />}
       {question && <Ask question={question} onClose={() => setQuestion(null)} />}
       {view === "profile" && <ProfileModal user={user} onClose={closeView} onSaved={() => { ticket.voidApproval(); reload(); ticket.refresh(); }} />}
       {view === "taste" && <TasteModal onClose={closeView} onForgotten={() => api<Suggestions>("recommendations").then(setSuggestions, fail)} />}

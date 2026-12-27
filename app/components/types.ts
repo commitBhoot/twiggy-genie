@@ -32,9 +32,13 @@ export type DishDetails = {
   dish: Dish; restaurant: Restaurant; allowed: boolean; blocked_reasons: string[]; ingredients: null; alternatives: Dish[];
 };
 
+export type AllergyWarning = { allergens: string[]; in_profile: boolean; options: (ListedDish & { clash: string[] })[]; alternatives: ListedDish[] };
+
 export type CartItem = {
   dish_id: string; name: string; quantity: number; price: number; line_total: number;
   spice_level: number; veg_type: string; allergens: string[];
+  /** Allergens the user released for this dish in the allergy warning. */
+  accepted_allergens?: string[];
   /** Set on a friend's dish in a group order. */
   for?: string; eater?: number;
 };

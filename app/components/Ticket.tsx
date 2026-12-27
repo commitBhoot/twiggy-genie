@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DietMark, Icon } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
-import { allergenLine, clock, isActive, rupees, STATUS_NAMES } from "./logic.ts";
+import { allergenLine, clock, isActive, listed, rupees, STATUS_NAMES } from "./logic.ts";
 import { enter } from "./Modal.tsx";
 import { OrderTicket } from "./OrderTicket.tsx";
 import type { Approval, Cart, CartItem, Order } from "./types.ts";
@@ -76,6 +76,7 @@ function CartTicket({ cart, approval, left, state, budget, setQuantity, review, 
                 <div>
                   <button className="link" onClick={() => open(item.dish_id)}>{item.quantity} × {item.name}</button>
                   <p className="meta"><DietMark type={item.veg_type} /><span>{allergenLine(item.allergens)}</span></p>
+                  {item.accepted_allergens && <p className="warn"><Icon name="alert" />Contains {listed(item.accepted_allergens)}, released by you</p>}
                   {item.for ? <p className="meta">For {item.for}, checked against their rules</p> : <div className="stepper" role="group" aria-label={`Quantity of ${item.name}: ${item.quantity}`}>
                     <button aria-label={`One less ${item.name}`} onClick={() => { if (item.quantity === 1) toTop(); setQuantity(item, -1); }}><Icon name="minus" /></button>
                     <button aria-label={`One more ${item.name}`} onClick={() => setQuantity(item, 1)}><Icon name="plus" /></button>

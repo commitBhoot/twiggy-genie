@@ -14,7 +14,7 @@ const LATIN: Record<string, string> = {
   नहीं: "nahi", नही: "nahi", मत: "mat", बिना: "bina", बगैर: "bagair", नो: "no", फ्री: "free", लेकिन: "but",
   के: "ke", अंदर: "andar", अन्दर: "andar", से: "se", कम: "kam", तक: "tak", अंडर: "under", बजट: "budget",
   रुपये: "rupaye", रुपए: "rupaye", रुपया: "rupaye", रूपये: "rupaye", रुपयों: "rupaye", मिनट: "minute", मिनटों: "minutes", घंटा: "ghanta", घंटे: "ghante",
-  हां: "haan", जी: "ji", ठीक: "theek", है: "hai", कर: "kar", दो: "do", भेज: "bhej", ऑर्डर: "order", ओके: "ok", यस: "yes",
+  हां: "haan", जी: "ji", ठीक: "theek", है: "hai", कर: "kar", दो: "do", भेज: "bhej", भेजो: "bhejo", चाहिए: "chahiye", चाहिये: "chahiye", कुछ: "kuch", वाला: "wala", वाली: "wali", वाले: "wale", दे: "de", डाल: "daal", खाना: "khana", खिलाओ: "khilao", मंगाओ: "mangao", मुझे: "mujhe", फिर: "phir", भी: "bhi", एक: "ek", करी: "curry", राइस: "rice", लेमन: "lemon", फ्राइड: "fried", बिरयानी: "biryani", चिकन: "chicken", मसाला: "masala", वडा: "vada", पाव: "pav", भाजी: "bhaji", भेल: "bhel", पानी: "pani", पूरी: "puri", पुरी: "puri", दाबेली: "dabeli", चिक्की: "chikki", गुलाब: "gulab", जामुन: "jamun", रसमलाई: "rasmalai", मखनी: "makhani", दाल: "dal", आलू: "aloo", पराठा: "paratha", छोले: "chole", भटूरे: "bhature", मंचूरियन: "manchurian", ऑर्डर: "order", ओके: "ok", यस: "yes",
 };
 
 /** One spelling per word: drops the nukta dot and turns chandrabindu into anusvara, which people mix freely. */

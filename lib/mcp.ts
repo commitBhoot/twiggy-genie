@@ -24,7 +24,7 @@ const cart = {
   restaurant: restaurant.nullable(),
   items: z.array(z.object({
     dish_id: z.string(), name: z.string(), quantity: z.number(), price: z.number(), line_total: z.number(),
-    spice_level: z.number(), veg_type: z.string(), allergens: z.array(z.string()), ...friend,
+    spice_level: z.number(), veg_type: z.string(), allergens: z.array(z.string()), accepted_allergens: z.array(z.string()).optional(), ...friend,
   })),
   subtotal: z.number(), delivery_fee: z.number(), packaging_fee: z.number(), taxes: z.number(),
   total: z.number(), eta_minutes: z.number().nullable(), over_budget: z.boolean(), above_2000: z.boolean(),
@@ -58,6 +58,7 @@ tool("search_restaurants",
     veg_only: z.boolean().optional(), max_price: z.number().min(1).optional().describe("For one dish, before quantity. For a limit on the whole order use max_total in preview_order"), min_rating: z.number().optional(),
     max_eta_minutes: z.number().min(1).optional(),
     min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
+    sort: z.enum(["best", "price"]).optional().describe("price puts the cheapest dish first"),
     ...avoid, limit: z.number().int().min(1).max(20).optional(),
   },
   { city: z.string(), results: z.array(restaurant.extend({ match_count: z.number(), dishes: z.array(dish) })), note: z.string() },
@@ -97,6 +98,7 @@ tool("search_menu", "Search the dishes of one restaurant that this user can safe
   {
     restaurant_id: z.string(), query: z.string().max(80).optional(), max_price: z.number().min(1).optional(),
     min_spice: z.number().int().min(0).max(5).optional(), max_spice: z.number().int().min(0).max(5).optional(),
+    sort: z.enum(["best", "price"]).optional().describe("price puts the cheapest dish first"), ...avoid,
   },
   { dishes: z.array(dish), note: z.string() },
   async ({ user, extra }, args) => {
@@ -105,7 +107,7 @@ tool("search_menu", "Search the dishes of one restaurant that this user can safe
   });
 
 tool("get_dish_details", "One dish in full: whether this user can have it, why not, and the closest dishes they can have. Use it for 'why not this?' and for substitutions.",
-  { dish_id: z.string() },
+  { dish_id: z.string(), ...avoid },
   {
     dish, restaurant, allowed: z.boolean(), blocked_reasons: z.array(z.string()),
     ingredients: z.null().describe("Ingredient lists are not provided by restaurants. Say so if asked."), alternatives: z.array(dish),
@@ -115,7 +117,7 @@ tool("get_dish_details", "One dish in full: whether this user can have it, why n
 const pick = dish.extend({ kind: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), cuisine: z.string() });
 tool("get_recommendations",
   "Dishes picked for this user from their past orders, the time of day, the weather and ratings. Use it when they ask for a recommendation, ask what to eat, want something different, or name a craving. A bare 'something nice' is too vague: ask what they feel like first. `reasons` say why each was picked.",
-  { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional() },
+  { craving: z.enum(CRAVINGS).optional(), max_price: z.number().min(1).optional(), ...avoid },
   {
     title: z.string(), slot: z.string(), weather: z.object({ temperature: z.number(), raining: z.boolean() }).nullable(),
     evidence: z.string().describe("How many past orders the picks rest on: none, a little, some, a lot"), note: z.string(),
@@ -133,12 +135,12 @@ tool("get_taste_profile", "What this user usually orders, and what is popular in
   async ({ user }) => ({ ...(await tasteProfile(user)), trends: await popularNow(user.city) }));
 
 tool("repeat_order", "Put a past order back in the cart. Re-checks price, availability, diet and allergies, and lists what changed. Does not place it: preview_order comes next.",
-  { ...orderId, replace_cart: z.boolean().optional().describe("Empty the current cart first. Ask the user before using it.") },
+  { ...orderId, replace_cart: z.boolean().optional().describe("Empty the current cart first. Ask the user before using it."), ...avoid },
   { ...cart, changes: z.array(z.object({ name: z.string(), change: z.string(), instead: z.array(dish) })) },
   async ({ user, extra }, args) => shop.repeatOrder(user, await newest(user, args), args.replace_cart, extra));
 
 tool("update_cart_item", "Set the quantity of a dish already in the cart.",
-  { dish_id: z.string(), quantity: z.number().int().min(1).max(50) }, cart,
+  { dish_id: z.string(), quantity: z.number().int().min(1).max(50), ...avoid }, cart,
   ({ user, extra }, args) => shop.addToCart(user, { ...args, mode: "set" }, extra));
 
 tool("remove_from_cart", "Remove a dish from the cart.", { dish_id: z.string() }, cart,
@@ -165,9 +167,10 @@ If you cannot tell what food they want, ask one short question first. Names and 
 export function buildServer(user: User, extra: string[] = []) {
   const server = new McpServer({ name: "twiggy", version: "1.0.0" }, { jsonSchemaValidator, instructions: INSTRUCTIONS });
   for (const { name, description, inputSchema, outputSchema, run } of TOOLS) {
-    server.registerTool(name, { description, inputSchema, outputSchema }, async (args: any) => {
+    server.registerTool(name, { description, inputSchema, outputSchema, annotations: { readOnlyHint: /^(search|get|view|track)_/.test(name), openWorldHint: false } }, async (args: any) => {
       try {
         const result = (await audited(user.id, name, () => {
+          if (JSON.stringify(args).includes("\\u0000")) throw new AppError("Text cannot contain a NUL character");
           const named: string[] = (args.exclude_allergens ?? []).filter((a: string) => !/^\s*(none)?\s*$/i.test(a)).flatMap(allergensNamed);
           const unknown = named.filter((a) => !(ALLERGENS as readonly string[]).includes(a));
           if (unknown.length) throw new AppError(`Restaurants do not declare ${unknown.join(", ")}, so it cannot be checked. Tell the user that before suggesting any dish. Known allergens: ${ALLERGENS.join(", ")}`, 400, "UNKNOWN_ALLERGEN");

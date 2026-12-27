@@ -3,8 +3,8 @@ import type { User } from "./auth.ts";
 import { remember } from "./cache.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { blockReason, HIGH_VALUE, stricter, type Dish } from "./guard.ts";
-import { rank } from "./rank.ts";
+import { blockReason, HIGH_VALUE, statedAllergens, stricter, wishedAllergens, wishes, type Dish } from "./guard.ts";
+import { baseName, oneSlip, rank } from "./rank.ts";
 
 const CONFIRM_MINUTES = 5;
 
@@ -59,10 +59,13 @@ const restaurantView = (r: Restaurant) => ({
   restaurant_id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, is_open: r.is_open,
 });
 
+/** Assistants send names where an id belongs, so the refusal says where ids come from. */
+const USE_IDS = "Use the restaurant_id or dish_id from search_restaurants";
+
 export type SearchFilters = {
   query?: string; cuisine?: string; veg_only?: boolean; max_price?: number; min_rating?: number;
   max_eta_minutes?: number; min_spice?: number; max_spice?: number; exclude_allergens?: string[]; limit?: number;
-  restaurant_id?: string; dishes_each?: number;
+  restaurant_id?: string; dishes_each?: number; sort?: "best" | "price";
 };
 
 export const CUISINES = ["South Indian", "North Indian", "Chinese", "Street Food", "Healthy", "Seafood", "Biryani", "Desserts"];
@@ -73,11 +76,25 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
   if (f.cuisine && !CUISINES.some((c) => c.toLowerCase() === f.cuisine!.toLowerCase())) {
     throw new AppError(`No cuisine called "${f.cuisine}". Use one of ${CUISINES.join(", ")}, or leave cuisine out`, 400, "UNKNOWN_CUISINE");
   }
-  const avoid = [...extra, ...(f.exclude_allergens ?? [])];
+  // "dairy free sweets", "jain food": said in the query, it counts as a rule and not as a word to match
+  const said: string[] = [];
+  const asked = (f.query ?? "").replace(/\b(?:no|without)\s+\S+|\S+[ -]free\b/gi, (rule) => {
+    const named = statedAllergens(rule);
+    said.push(...named);
+    return named.length ? " " : rule;
+  });
+  const avoid = [...extra, ...(f.exclude_allergens ?? []), ...said];
+  if (/\bjain\b/i.test(f.query ?? "")) user = { ...user, diet: stricter(user.diet, "jain") };
+  else if (/(?<!\bnon[ -]?)\bvegetarian\b/i.test(f.query ?? "")) user = { ...user, diet: stricter(user.diet, "veg") };
   // shortcut: filters ~500 dishes per city in memory; push into SQL if the catalogue grows
   const known = await readCatalogue();
+  if (f.restaurant_id) {
+    const r = known.restaurants.get(f.restaurant_id);
+    if (!r) throw new AppError(`No restaurant ${f.restaurant_id}. ${USE_IDS}`, 404, "NOT_FOUND");
+    if (!r.is_open || r.city !== user.city) return { city: user.city, results: [], note: r.is_open ? `${r.name} is in ${r.city} and does not deliver to ${user.city}.` : `${r.name} is closed now.` };
+  }
   const restaurants = [...known.restaurants.values()].filter((r) => r.city === user.city && r.is_open);
-  let query = f.query ?? "";
+  let query = asked;
   // names look like "Spice House 64"; the number is the only thing telling branches apart, so it must match exactly
   const branch = /\b[a-z]+ [a-z]+ \d+\b/i.exec(query)?.[0].toLowerCase();
   const isBranch = branch && [...known.restaurants.values()].some((r) => r.name.replace(/ \d+$/, "").toLowerCase() === branch.replace(/ \d+$/, ""));
@@ -102,6 +119,10 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
   const ranked = rank(allowed, query);
   const exact = ranked.filter((x) => x.exact);
   const shown = exact.length ? exact : ranked.filter((x) => x.relevance > 0);
+  if (f.sort === "price" || /\bcheapest\b/i.test(f.query ?? "")) {
+    // the best matches first, or "cheapest masala dosa" would start with a cheap paneer masala from a dosa place
+    shown.sort((a, b) => b.relevance.toFixed(1).localeCompare(a.relevance.toFixed(1)) || a.item.price - b.item.price);
+  }
 
   // a Map keeps insertion order, so restaurants come out in the order of their best dish
   const groups = new Map<string, Dish[]>();
@@ -119,7 +140,7 @@ export async function search(user: User, f: SearchFilters, extra: string[] = [])
 export async function menu(user: User, restaurantId: string, extra: string[] = []) {
   const known = await readCatalogue();
   const r = known.restaurants.get(restaurantId);
-  if (!r) throw new AppError(`No restaurant ${restaurantId}`, 404, "NOT_FOUND");
+  if (!r) throw new AppError(`No restaurant ${restaurantId}. ${USE_IDS}`, 404, "NOT_FOUND");
   const all = known.dishes.get(restaurantId)!;
   const safe = all.filter((d) => !blockReason(d, user, extra));
   const travel = travelMinutes(user, r);
@@ -131,10 +152,67 @@ export async function menu(user: User, restaurantId: string, extra: string[] = [
   };
 }
 
+/** The three dishes most like `d`: a shared word in the name first, then the same restaurant, then the price. */
+function closest<T extends Dish>(d: Dish, pool: T[]) {
+  const words = baseName(d.name).toLowerCase().replace("masala", "").match(/[a-z]{4,}/g) ?? [];
+  const alike = (x: Dish) => words.some((w) => baseName(x.name).toLowerCase().includes(w)) ? 0 : x.restaurant_id === d.restaurant_id ? 1 : 2;
+  return distinct([...pool].sort((x, y) => alike(x) - alike(y) || Math.abs(x.price - d.price) - Math.abs(y.price - d.price)));
+}
+const distinct = <T extends Dish>(list: T[]) => list.filter((x, i) => list.findIndex((y) => baseName(y.name) === baseName(x.name)) === i).slice(0, 3);
+
+/**
+ * A wish in a chat message that only dishes with one of the user's own allergens can meet, with up to three of those
+ * dishes and three safe ones like them. It only informs: nothing here changes a cart or an allergy.
+ */
+export async function allergyClash(user: User, message: string, extra: string[] = []) {
+  const allergies = [...new Set([...user.allergens, ...extra])];
+  const parts = wishes(message);
+  if (!allergies.length || !parts.length) return null;
+  const [known, lines] = await Promise.all([readCatalogue(), cartLines(user.id)]);
+  const cart = lines.filter((l) => l.eater_id === user.id);
+  const near = (d: Dish) => (cart.some((l) => l.id === d.id) ? 2 : cart.some((l) => l.restaurant_id === d.restaurant_id) ? 1 : 0);
+  const here = [...known.restaurants.values()].filter((r) => r.is_open && r.city === user.city)
+    .flatMap((r) => known.dishes.get(r.id)!.map((d) => ({ ...d, place: r }))).filter((d) => d.allergens && !blockReason({ ...d, allergens: [] }, user));
+  const hits = (d: Dish) => d.allergens!.filter((a) => allergies.includes(a));
+  for (const part of parts) {
+    const text = ` ${part.toLowerCase().replace(/[^a-z]+/g, " ")} `;
+    const said = text.trim().split(" ").map((w) => w.replace(/(?<=..[^s])s$/, ""));
+    const runs = said.flatMap((_, i) => [1, 2, 3, 4].map((n) => said.slice(i, i + n).join("")));
+    const names = new Map([...new Set(here.map((d) => baseName(d.name)))].map((n) => [n, n.toLowerCase().split(" ").map((w) => w.replace(/(?<=..[^s])s$/, "")).join("")]));
+    const named = new Set([...names].filter(([, n]) => runs.some((r) => r === n || (n.length > 6 && r[0] === n[0] && oneSlip(r, n)))).map(([n]) => n));
+    let pool = here.filter((d) => named.has(baseName(d.name)));
+    pool = pool.filter((d) => !pool.some((o) => o.name.length > d.name.length && baseName(o.name) !== baseName(d.name) && baseName(o.name).includes(baseName(d.name))));
+    let asked: string[] = [];
+    const short = text.match(/\b(noodles|brownie|chikki|custard|manchurian|bhature|paratha|thali|kathi|upma|hakka|kung pao|bhel)s?\b/)?.[1];
+    if (!pool.length && short) pool = here.filter((d) => d.name.toLowerCase().includes(short));
+    const matches = (d: Dish, word: string) => d.name.toLowerCase().includes(word);
+    pool = pool.filter((d) => hits(d).length);
+    if (!pool.length) {
+      const wished = wishedAllergens(part).filter((w) => allergies.includes(w.allergen));
+      asked = wished.map((w) => w.allergen);
+      pool = here.filter((d) => wished.some((w) => (w.food ? matches(d, w.word) : d.allergens!.includes(w.allergen))))
+        .sort((x, y) => Number(wished.some((w) => matches(y, w.word))) - Number(wished.some((w) => matches(x, w.word))) || y.rating - x.rating);
+    }
+    // one safe dish that meets the wish is enough: Genie simply offers that one
+    if (!pool.length || pool.some((d) => !hits(d).length)) continue;
+    // already ticked off: they are talking about the dish in their cart
+    if (cart.some((l) => l.accepted.length && pool.some((d) => d.id === l.id) && !hits(released(l, l.accepted)).length)) continue;
+    const view = (d: (typeof here)[number]) => ({ ...dishView(d, travelMinutes(user, d.place), user, extra), restaurant_name: d.place.name });
+    const options = distinct(pool.sort((x, y) => near(y) - near(x)));
+    const allergens = asked.length ? asked : hits(options[0]);
+    return {
+      allergens, in_profile: allergens.every((a) => user.allergens.includes(a)),
+      options: options.map((d) => ({ ...view(d), clash: hits(d) })),
+      alternatives: closest(options[0], here.filter((d) => !hits(d).length)).map(view),
+    };
+  }
+  return null;
+}
+
 /** One dish in full: whether this user can have it, every reason if not, and the closest dishes they can have. */
 export async function dishDetails(user: User, dishId: string, extra: string[] = []) {
   const [d] = await q<Dish>("select * from dishes where id=$1", [dishId]);
-  if (!d) throw new AppError(`No dish ${dishId}`, 404, "NOT_FOUND");
+  if (!d) throw new AppError(`No dish ${dishId}. ${USE_IDS}`, 404, "NOT_FOUND");
   const [r] = await q<Restaurant>(`select ${R} from restaurants where id=$1`, [d.restaurant_id]);
   const unsafe = blockReason(d, user, extra);
   const blocked = [
@@ -142,14 +220,9 @@ export async function dishDetails(user: User, dishId: string, extra: string[] = 
     !r.is_open && `${r.name} is closed`,
     r.city !== user.city && `${r.name} is in ${r.city} and does not deliver to ${user.city}`,
   ].filter((x): x is string => Boolean(x));
-  const words = d.name.toLowerCase().match(/[a-z]{4,}/g) ?? [];
-  const alike = (x: any) => words.some((w) => x.name.toLowerCase().includes(w)) ? 0 : x.restaurant_id === d.restaurant_id ? 1 : 2;
   const others = await q(`select d.*, r.lat, r.lng from dishes d join restaurants r on r.id = d.restaurant_id
     where r.city=$1 and r.is_open and d.id <> $2`, [user.city, d.id]);
-  const alternatives = others
-    .filter((x) => !blockReason(x, user, extra))
-    .sort((x, y) => alike(x) - alike(y) || Math.abs(x.price - d.price) - Math.abs(y.price - d.price))
-    .slice(0, 3)
+  const alternatives = closest(d, others.filter((x) => !blockReason(x, user, extra)) as (Dish & Restaurant)[])
     .map((x) => dishView(x, travelMinutes(user, x), user, extra));
   return {
     dish: dishView(d, travelMinutes(user, r), user, extra), restaurant: restaurantView(r),
@@ -157,17 +230,20 @@ export async function dishDetails(user: User, dishId: string, extra: string[] = 
   };
 }
 
-type Line = Dish & { quantity: number; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[]; eater_said: User["diet"] | null };
+type Line = Dish & { quantity: number; accepted: string[]; eater_id: number; eater_name: string; eater_diet: User["diet"]; eater_allergens: string[]; eater_avoid: string[]; eater_said: User["diet"] | null };
 
 async function cartLines(userId: number) {
   // "offset 0" makes Postgres look up each dish and person by id. Left to choose, it read all 3,000 dishes, or every user, for one cart
-  return q<Line>(`select d.*, c.quantity, c.eater_id, e.name as eater_name, e.diet as eater_diet, e.allergens as eater_allergens,
+  return q<Line>(`select d.*, c.quantity, c.accepted, c.eater_id, e.name as eater_name, e.diet as eater_diet, e.allergens as eater_allergens,
       coalesce((select state->'avoid' from chats where user_id = e.id), '[]'::jsonb) as eater_avoid,
       (select state->>'diet' from chats where user_id = e.id) as eater_said
     from cart_lines c cross join lateral (select * from dishes where id = c.dish_id offset 0) d
     cross join lateral (select * from users where id = c.eater_id offset 0) e
     where c.owner_id=$1 order by c.eater_id <> c.owner_id, c.eater_id, d.id`, [userId]);
 }
+
+/** The dish without the allergens its eater ticked off for it. Everything else about it still counts. */
+const released = <T extends Pick<Dish, "allergens">>(dish: T, accepted: string[] = []): T => ({ ...dish, allergens: dish.allergens && dish.allergens.filter((a) => !accepted.includes(a)) });
 
 /** The dataset has no fees, so these are 0 unless the deployment sets them. The total always includes them. */
 export const charges = (subtotal: number) => ({
@@ -192,7 +268,7 @@ function priced(user: User, lines: Line[], r: Restaurant | undefined) {
     restaurant: r ? restaurantView(r) : null,
     items: lines.map((l) => ({
       dish_id: l.id, name: l.name, quantity: l.quantity, price: l.price, line_total: l.price * l.quantity,
-      spice_level: l.spice_level, veg_type: l.veg_type, allergens: l.allergens ?? [],
+      spice_level: l.spice_level, veg_type: l.veg_type, allergens: l.allergens ?? [], ...(l.accepted.length && { accepted_allergens: l.accepted }),
       ...(l.eater_id !== user.id && { for: l.eater_name, eater: l.eater_id }),
     })),
     subtotal, ...fees, total,
@@ -205,12 +281,14 @@ function priced(user: User, lines: Line[], r: Restaurant | undefined) {
 export type CartChange = { dish_id: string; quantity?: number; mode?: "add" | "set"; replace_cart?: boolean };
 
 /** Puts a dish for `user` on `owner`'s cart. They differ only in a group order; the dish must suit the one eating it. */
-export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = [], owner = user) {
+export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add", replace_cart }: CartChange, extra: string[] = [], owner = user, accept: string[] = []) {
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 50) throw new AppError("Quantity must be a whole number from 0 to 50");
   const [dish] = await q<Dish>("select * from dishes where id=$1", [dish_id]);
-  if (!dish) throw new AppError(`No dish ${dish_id}`, 404, "NOT_FOUND");
+  if (!dish) throw new AppError(`No dish ${dish_id}. ${USE_IDS}`, 404, "NOT_FOUND");
   const current = await cartLines(owner.id);
-  const have = current.find((l) => l.id === dish_id && l.eater_id === user.id)?.quantity ?? 0;
+  const line = current.find((l) => l.id === dish_id && l.eater_id === user.id);
+  const have = line?.quantity ?? 0;
+  const accepted = [...new Set([...(line?.accepted ?? []), ...accept])];
   const next = mode === "set" ? quantity : have + quantity;
   if (next === 0) {
     await q("delete from cart_lines where owner_id=$1 and eater_id=$2 and dish_id=$3", [owner.id, user.id, dish_id]);
@@ -218,7 +296,7 @@ export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add
   }
   if (quantity === 0) return viewCart(owner);
   if (next > 50) throw new AppError("At most 50 of one dish");
-  const reason = blockReason(dish, user, extra);
+  const reason = blockReason(released(dish, accepted), user, extra);
   if (reason) throw new AppError(`Not added: ${dish.name} ${reason}`, 409, "UNSAFE_DISH");
   const [r] = await q<Restaurant>(`select ${R} from restaurants where id=$1`, [dish.restaurant_id]);
   if (!r.is_open) throw new AppError(`${r.name} is closed and cannot take orders`, 409, "RESTAURANT_CLOSED");
@@ -230,8 +308,9 @@ export async function addToCart(user: User, { dish_id, quantity = 1, mode = "add
     await clearCart(user);
   }
   // "add" increments in the database, so two adds at once both count
-  await q(`insert into cart_lines values($1,$2,$3,$4) on conflict (owner_id, eater_id, dish_id) do update set quantity =
-    ${mode === "add" ? "least(50, cart_lines.quantity + excluded.quantity)" : "excluded.quantity"}`, [owner.id, user.id, dish_id, quantity]);
+  await q(`insert into cart_lines(owner_id, eater_id, dish_id, quantity, accepted) values($1,$2,$3,$4,$5) on conflict (owner_id, eater_id, dish_id) do update set
+      accepted = (select coalesce(jsonb_agg(distinct a), '[]') from jsonb_array_elements(cart_lines.accepted || excluded.accepted) a), quantity =
+    ${mode === "add" ? "least(50, cart_lines.quantity + excluded.quantity)" : "excluded.quantity"}`, [owner.id, user.id, dish_id, quantity, JSON.stringify(accept)]);
   return viewCart(owner);
 }
 
@@ -240,13 +319,30 @@ export async function clearCart(user: User) {
   return viewCart(user);
 }
 
+/**
+ * Puts one dish on the user's own cart although it has their allergens. Only the tick in the app's warning calls this: it is
+ * no MCP tool and Genie cannot reach it. It counts for this cart line alone and ends with it; the allergy itself stays on.
+ */
+export async function releaseAllergens(user: User, dish_id: string, allergens: string[], replace_cart: boolean | undefined, extra: string[]) {
+  const [dish] = await q<Dish>("select * from dishes where id=$1", [dish_id]);
+  const accept = allergens.filter((a) => dish?.allergens?.includes(a) && [...user.allergens, ...extra].includes(a));
+  // a dish that is already there gets the tick, not a second portion
+  const have = (await cartLines(user.id)).find((l) => l.id === dish_id && l.eater_id === user.id)?.quantity;
+  return addToCart(user, { dish_id, replace_cart, mode: "set", quantity: have ?? 1 }, extra, user, accept);
+}
+
+/** Said again, an allergy counts again: it takes back what was ticked off before. Returns the dishes that now need a new tick. */
+export const withdrawReleases = async (userId: number, allergens: string[]): Promise<string[]> => allergens.length === 0 ? [] :
+  (await q(`update cart_lines c set accepted = c.accepted - $2::text[] from dishes d
+    where d.id = c.dish_id and c.eater_id=$1 and c.accepted ?| $2::text[] returning d.name`, [userId, allergens])).map((r) => r.name);
+
 /** The cart as it would be ordered right now, after re-running every safety rule. */
 async function checkedCart(user: User, extra: string[]) {
   const lines = await cartLines(user.id);
   if (!lines.length) throw new AppError("Your cart is empty", 409, "EMPTY_CART");
   for (const line of lines) {
     const own = line.eater_id === user.id;
-    const reason = own ? blockReason(line, user, extra) : blockReason(line, { diet: stricter(line.eater_diet, line.eater_said), allergens: line.eater_allergens }, line.eater_avoid);
+    const reason = own ? blockReason(released(line, line.accepted), user, extra) : blockReason(released(line, line.accepted), { diet: stricter(line.eater_diet, line.eater_said), allergens: line.eater_allergens }, line.eater_avoid);
     if (reason) {
       // the host must not learn a friend's allergy or diet from a refusal
       throw new AppError(own ? `Cannot order: ${line.name} ${reason}. Remove it first`
@@ -260,7 +356,7 @@ async function checkedCart(user: User, extra: string[]) {
   if (r.city !== user.city) throw new AppError(`${r.name} is in ${r.city} and does not deliver to ${user.city}`, 409, "OUT_OF_AREA");
   if (lines.some((l) => l.restaurant_id !== lines[0].restaurant_id)) throw new AppError("One restaurant per order");
   const hash = createHash("sha256")
-    .update(JSON.stringify([user.address, cart.items.map((i) => [i.dish_id, i.quantity, i.price, i.eater]), cart.total, cart.eta_minutes]))
+    .update(JSON.stringify([user.address, cart.items.map((i) => [i.dish_id, i.quantity, i.price, i.eater, i.accepted_allergens]), cart.total, cart.eta_minutes]))
     .digest("hex");
   return { cart, hash, lines };
 }
@@ -269,6 +365,8 @@ export type Limits = { max_total?: number; max_eta_minutes?: number };
 
 /** Prices the cart and opens an approval: AWAITING_APPROVAL until it is placed, replaced, changed or expires. */
 export async function previewOrder(user: User, limits: Limits = {}, extra: string[] = []) {
+  // a preview that is refused below must not leave the yes to an older one usable
+  await q("delete from confirmations where user_id=$1 and used_at is null", [user.id]);
   const { cart, hash, lines } = await checkedCart(user, extra);
   if (limits.max_total && cart.total > limits.max_total) {
     throw new AppError(`Total ₹${cart.total} is above the ₹${limits.max_total} limit. Change the cart, or ask the user for a new limit`, 409, "OVER_BUDGET");
@@ -286,11 +384,12 @@ export async function previewOrder(user: User, limits: Limits = {}, extra: strin
     [id, user.id, user.session, hash, cart.total, CONFIRM_MINUTES]);
   const others = lines.filter((l) => l.eater_id !== user.id);
   const yours = others.length ? " in your dishes" : "";
-  const checks = [...new Set([...user.allergens, ...extra])].map((a) => `No ${a.replace("_", " ")} declared${yours}`);
+  const mine = lines.filter((l) => l.eater_id === user.id && l.accepted.length);
+  const checks = [...new Set([...user.allergens, ...extra])].filter((a) => !mine.some((l) => l.accepted.includes(a))).map((a) => `No ${a.replace("_", " ")} declared${yours}`);
   if (others.length) checks.push("Each friend's dishes match their own diet and allergies");
   else if (user.diet !== "nonveg") checks.push({ veg: "Vegetarian", jain: "Jain friendly", eggetarian: "No meat or fish" }[user.diet]);
   checks.push("Restaurant is open", "Prices checked");
-  const warnings: string[] = [];
+  const warnings = mine.map((l) => `${l.name} contains ${l.accepted.join(", ").replaceAll("_", " ")}. You are allergic to it or asked to avoid it, and chose to have it anyway.`);
   // food that is right for one person can still be a danger to another at the same table
   for (const l of lines) {
     const risk = lines.some((o) => o.eater_id !== l.eater_id && l.allergens?.some((a) => [...o.eater_allergens, ...o.eater_avoid].includes(a)));

@@ -11,7 +11,7 @@ const SAME: Record<string, string> = {
 
 /** Words that carry no information about which dish is wanted. Price, spice, time and diet arrive as filters. */
 const FILLER = new Set(("a an the i me my we us want need get give order some something anything any please for of with and or in on to "
-  + "food dish dishes meal lunch dinner breakfast snack snacks tonight today now eat nice good best tasty light spicy mild hot cheap "
+  + "food dish dishes meal lunch dinner breakfast snack snacks tonight today now eat nice good best tasty light spicy mild hot cheap cheapest "
   + "quick fast vegetarian jain gluten dairy free no non without under below one two three mujhe kuch khana hai chahiye ek do").split(" "));
 
 const words = (text: string) => text.toLowerCase().match(/[a-z]+|[\u0900-\u0963]+/g) ?? [];

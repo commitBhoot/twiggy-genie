@@ -27,7 +27,10 @@ export async function POST(request: Request) {
   // an allergy or diet told to Genie holds for this person's other assistants too
   const said = await loadChat(user.id);
   await buildServer({ ...user, diet: stricter(user.diet, said.diet) }, said.avoid).connect(transport);
-  return transport.handleRequest(request);
+  // the protocol wants both types in Accept; plain HTTP clients leave them out, and the answer is JSON either way
+  const headers = new Headers(request.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  return transport.handleRequest(new Request(request, { headers }));
 }
 
 const notAllowed = () => new Response(null, { status: 405, headers: { Allow: "POST" } });

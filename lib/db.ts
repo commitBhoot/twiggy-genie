@@ -29,6 +29,10 @@ const SCHEMA = [
   `alter table orders add column if not exists confirmation_id text unique`,
   `create table if not exists audit_log(id bigserial primary key, user_id int references users on delete cascade,
     action text not null, code text not null, ms int not null default 0, at timestamptz not null default now())`,
+  // made by signing in on the site, not handed out for an AI client
+  `alter table tokens add column if not exists web boolean not null default false`,
+  // allergens the eater ticked off for this one dish, see releaseAllergens
+  `alter table cart_lines add column if not exists accepted jsonb not null default '[]'`,
   `alter table users add column if not exists taste_since timestamptz`,
   `create index if not exists orders_placed on orders(placed_at)`,
   `create index if not exists orders_user on orders(user_id)`,

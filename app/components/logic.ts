@@ -4,6 +4,9 @@ export const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`
 export const words = (key: string) => key.replaceAll("_", " ").toLowerCase();
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 export const plain = (reply: string) => reply.replace(/[*_#`]/g, "").trim();
+/** "dairy, egg and gluten" */
+export const listed = (allergens: string[]) => allergens.map(words).join(", ").replace(/, ([^,]*)$/, " and $1");
+
 export const allergenLine = (allergens: string[]) =>
   allergens.length ? `Declared: ${allergens.map(words).join(", ")}` : "No allergens declared";
 
@@ -19,8 +22,8 @@ export const CRAVINGS = ["Spicy", "Cheesy", "Crunchy", "Comfort food", "Sweet", 
 
 export const isActive = (order: Order) => order.status !== "DELIVERED" && order.status !== "CANCELLED";
 
-const lines = (cart: Cart) => JSON.stringify([cart.total, cart.items.map((i) => [i.dish_id, i.quantity, i.price]).sort()]);
-/** Same dishes, quantities and total, so a preview of one still describes the other. */
+const lines = (cart: Cart) => JSON.stringify([cart.total, cart.items.map((i) => [i.dish_id, i.quantity, i.price, i.accepted_allergens]).sort()]);
+/** Same dishes, quantities, ticked allergens and total, so a preview of one still describes the other. */
 export const sameCart = (a: Cart, b: Cart) => lines(a) === lines(b);
 
 /** Newest first, with incoming orders replacing the ones already known. */

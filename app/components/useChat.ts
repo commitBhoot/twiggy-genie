@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, request } from "./api.ts";
 import { turnsFrom } from "./logic.ts";
-import type { Entry, Turn } from "./types.ts";
+import type { AllergyWarning, Entry, Turn } from "./types.ts";
 
 type Hooks = {
   onTool: (name: string, ok: boolean, data: any) => void;
+  onAllergy: (warning: AllergyWarning) => void;
   /** The whole reply once a turn is over; empty when it failed. */
   onDone: (reply: string, error: string) => void;
 };
@@ -28,7 +29,7 @@ export function useChat() {
     setEntries((list) => [...list, { id, kind: "note", text }]);
   }
 
-  async function send(message: string, spoken: { edited: boolean } | undefined, { onTool, onDone }: Hooks) {
+  async function send(message: string, spoken: { edited: boolean } | undefined, { onTool, onAllergy, onDone }: Hooks) {
     if (busy) return;
     setBusy(true);
     const id = nextId();
@@ -54,6 +55,8 @@ export function useChat() {
           return { steps: t.steps.map((s, j) => (j === i ? { ...s, ok, result, data } : s)) };
         });
         onTool(name, ok, data);
+      } else if (event.type === "allergy") {
+        onAllergy(event);
       } else if (event.type === "error") {
         error = event.message;
       } else if (event.type === "done") {

@@ -11,9 +11,9 @@ process.env.CATALOGUE_SECONDS = "0"; // these tests change dishes and look again
 process.env.LLM_BASE_URL = "http://llm.invalid";
 for (const name of ["DELIVERY_FEE", "PACKAGING_FEE", "TAX_PERCENT", "SIM_STAGE_SECONDS"]) delete process.env[name];
 
-const { createUser, createToken, updateProfile, userByToken } = await import("../lib/auth.ts");
+const { COOKIE, createUser, createToken, updateProfile, userByToken } = await import("../lib/auth.ts");
 const { buildServer } = await import("../lib/mcp.ts");
-const { listOrders, statusAt } = await import("../lib/commerce.ts");
+const { allergyClash, listOrders, statusAt, withdrawReleases } = await import("../lib/commerce.ts");
 const { loadChat, onUserMessage, orderGate, runAgent, saveChat } = await import("../lib/agent.ts");
 const { isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
@@ -646,7 +646,15 @@ test("an order can be tracked and cancelled without its id, and an allergy told 
   assert.match((await p.call("track_order")).error, /NOT_FOUND/);
   assert.match((await p.call("preview_order", { exclude_allergens: ["peanut"] })).error, /UNSAFE_DISH/);
   assert.match((await p.call("add_to_cart", { dish_id: own.peanut, exclude_allergens: ["peanut"] })).error, /UNSAFE_DISH/);
-  const { order_id } = await p.call("place_order", { confirmation_id: p.id });
+  assert.match((await p.call("place_order", { confirmation_id: p.id })).error, /BAD_CONFIRMATION/, "a refused preview ends the older yes");
+  const cheap = (await p.call("search_restaurants", { sort: "price" })).results.map((r: any) => r.dishes[0].price);
+  assert.deepEqual(cheap, [...cheap].sort((a, b) => a - b), "cheapest first");
+  const free = (await p.call("search_restaurants", { query: "peanut free food" })).results.flatMap((r: any) => r.dishes);
+  assert.ok(free.length && free.every((d: any) => !d.allergens.includes("peanut")), "a rule said in the query counts");
+  assert.match((await p.call("search_menu", { restaurant_id: "nope" })).error, /NOT_FOUND/);
+  assert.match((await p.call("track_order", { order_id: "a\0b" })).error, /NUL/);
+  const { confirmation_id } = await p.call("preview_order");
+  const { order_id } = await p.call("place_order", { confirmation_id });
   assert.equal((await p.call("track_order")).order_id, order_id);
   assert.equal((await p.call("cancel_order")).status, "CANCELLED");
 });
@@ -733,4 +741,53 @@ test("one user cannot see or cancel another's order", async () => {
 test("an order stamped slightly in the future is still PLACED", () => {
   // placed_at comes from the database clock, the age from the app clock
   assert.equal(statusAt(-0.05, 30), "PLACED");
+});
+
+test("only the user's own tick releases an allergy, for one dish and one order", async () => {
+  const p = await person({ diet: "nonveg", allergens: ["peanut"] });
+  const cookie = `${COOKIE}=${await createToken(p.id, true)}`;
+  const tick = async (body: object, headers: Record<string, string> = { cookie }) => {
+    const r = await request("POST", "cart/release", body, headers);
+    return { status: r.status, body: await r.json() as any };
+  };
+  const peanut = { dish_id: K.peanut, allergens: ["peanut"] };
+  assert.match((await p.call("add_to_cart", { dish_id: K.peanut })).error, /UNSAFE_DISH/);
+  assert.equal((await tick(peanut, { authorization: `Bearer ${await createToken(p.id)}` })).status, 403, "an AI client holds a bearer token");
+  assert.equal((await tick(peanut, { cookie: `${COOKIE}=${await createToken(p.id)}` })).status, 403, "nor sent as a cookie");
+  assert.equal((await p.http("PUT", "me", { ...base, diet: "nonveg", allergens: [] })).status, 403, "nor may it drop the allergy");
+  assert.equal((await p.http("DELETE", "chat")).status, 403, "nor the allergies said in chat");
+  assert.equal((await tick({ ...peanut, allergens: ["soy"] })).body.code, "UNSAFE_DISH", "every allergen in it must be ticked");
+  assert.equal((await tick({ dish_id: K.unknown, allergens: ["peanut"] })).body.code, "UNSAFE_DISH", "nobody knows what is in this one");
+
+  assert.deepEqual((await tick(peanut)).body.items[0].accepted_allergens, ["peanut"]);
+  const preview = await p.call("preview_order");
+  assert.ok(preview.confirmation_id, preview.error);
+  assert.ok(!preview.checks.some((c: string) => /peanut/i.test(c)));
+  assert.match(preview.warnings[0], /contains peanut/);
+
+  assert.equal(await allergyClash(await p.user(), "make the Zzfixture peanut 2"), null, "ticked already, so no second warning");
+
+  // said again, the allergy counts again
+  assert.equal((await withdrawReleases(p.id, ["soy"])).length, 0, "another allergen changes nothing");
+  assert.equal((await withdrawReleases(p.id, ["peanut"])).length, 1);
+  assert.match((await p.call("place_order", { confirmation_id: preview.confirmation_id })).error, /UNSAFE_DISH/);
+
+  assert.equal((await tick(peanut)).body.items[0].quantity, 1, "a second tick is not a second portion");
+  const again = await p.call("preview_order");
+  assert.ok(!(await p.call("place_order", { confirmation_id: again.confirmation_id })).error);
+  assert.match((await p.call("add_to_cart", { dish_id: K.peanut })).error, /UNSAFE_DISH/, "it ended with the order");
+  assert.deepEqual((await p.user()).allergens, ["peanut"]);
+});
+
+test("a wish for one's own allergen is met with a warning and safe dishes", async () => {
+  const user = await (await person({ diet: "nonveg", allergens: ["peanut", "shellfish"] })).user();
+  for (const wish of ["I want something with peanuts in it", "I have a peanut allergy but give me vada pav", "mujhe peanut wala kuch chahiye", "2 lemon rice"]) {
+    const clash = await allergyClash(user, wish);
+    assert.ok(clash?.options.length, wish);
+    assert.ok(clash.options.every((d) => d.clash.length), wish);
+    assert.ok(clash.alternatives.length && clash.alternatives.every((d) => !d.allergens.some((a) => user.allergens.includes(a))), wish);
+  }
+  for (const other of ["no peanuts please", "I am allergic to peanuts", "does the lemon rice have peanuts?", "jeera rice", "yes place it"]) {
+    assert.equal(await allergyClash(user, other), null, other);
+  }
 });

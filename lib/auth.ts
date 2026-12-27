@@ -15,6 +15,8 @@ export type User = {
   diet: (typeof DIETS)[number]; allergens: string[]; budget: number | null;
   /** Hash of the token in use. Order confirmations are bound to it. */
   session: string;
+  /** Signed in on the site. A token made for an AI client is not, however it is sent. */
+  web: boolean;
 };
 
 const profileSchema = z.object({
@@ -32,18 +34,20 @@ const DIET_WORDS: Record<string, User["diet"]> = {
   veg: "veg", vegetarian: "veg", "pure veg": "veg", vegan: "veg", jain: "jain", eggetarian: "eggetarian", eggitarian: "eggetarian",
   nonveg: "nonveg", "non veg": "nonveg", nonvegetarian: "nonveg", "non vegetarian": "nonveg",
 };
-const CITY_WORDS: Record<string, string> = { ...Object.fromEntries(CITIES.map((c) => [c.toLowerCase(), c])), bangalore: "Bengaluru", bombay: "Mumbai", madras: "Chennai", "new delhi": "Delhi" };
+const CITY_WORDS: Record<string, string> = { ...Object.fromEntries(CITIES.map((c) => [c.toLowerCase(), c])), bangalore: "Bengaluru", blr: "Bengaluru", poona: "Pune", bombay: "Mumbai", madras: "Chennai", "new delhi": "Delhi" };
 
 /** Other programs write "Vegetarian", "peanuts" or "Bangalore" and mean what we know. Whatever is still unknown is refused below, never guessed. */
-function readProfile(input: unknown) {
+export function readProfile(input: unknown) {
   const p = { ...(input as Record<string, unknown>) };
   const word = (v: unknown) => (typeof v === "string" ? v : "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  p.allergens = typeof p.allergens === "string" ? p.allergens.split(",") : p.allergens ?? undefined;
   if (Array.isArray(p.allergens) && p.allergens.length <= 50) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
   // vegan is no diet of the dataset, but it is exactly these three rules
   if (word(p.diet) === "vegan" && Array.isArray(p.allergens ??= [])) p.allergens = [...new Set([...(p.allergens as string[]), "dairy", "egg"])];
   p.diet = DIET_WORDS[word(p.diet)] ?? p.diet;
-  p.city = CITY_WORDS[word(p.city)] ?? p.city;
-  if (typeof p.budget === "string" && /^\d+$/.test(p.budget)) p.budget = Number(p.budget);
+  p.city = CITY_WORDS[word(p.city).replace(/,.*| ncr$/, "")] ?? p.city;
+  if (typeof p.budget === "string" && /^\d+(\.\d+)?$/.test(p.budget)) p.budget = Number(p.budget);
+  if (typeof p.budget === "number") p.budget = Math.floor(p.budget);
   return profileSchema.parse(p);
 }
 
@@ -95,15 +99,15 @@ export async function login(email: string, password: string): Promise<number> {
 }
 
 /** Returns the raw token once; only its hash is stored. */
-export async function createToken(userId: number): Promise<string> {
+export async function createToken(userId: number, web = false): Promise<string> {
   const token = `tw_${randomBytes(24).toString("base64url")}`;
-  await q("insert into tokens values($1,$2, now() + interval '30 days')", [sha(token), userId]);
+  await q("insert into tokens values($1,$2, now() + interval '30 days', $3)", [sha(token), userId, web]);
   return token;
 }
 
 // read on every request, never remembered: a logout or a new allergy must count at once
 const signedIn = together(async (hashes: string[]) => {
-  const rows = await q<User>(`select u.id, email, name, city, address, lat, lng, diet, allergens, budget, t.hash as session from tokens t
+  const rows = await q<User>(`select u.id, email, name, city, address, lat, lng, diet, allergens, budget, t.hash as session, t.web from tokens t
     join users u on u.id = t.user_id where t.hash = any($1) and t.expires_at > now()`, [hashes]);
   return new Map(rows.map((r) => [r.session, r]));
 });
