@@ -2,6 +2,8 @@
 
 Order food from any MCP client, or from the built-in Genie chat. A commerce API, a remote MCP server and a web agent in one Next.js app.
 
+**Live:** https://twiggy-genie-app-omega.vercel.app (MCP server: `https://twiggy-genie-app-omega.vercel.app/mcp`)
+
 ## Run locally
 
 Needs Node 24 or newer.
@@ -91,7 +93,7 @@ With the app running and `LLM_API_KEY` set:
 
 ```sh
 npm run eval                          # all 40 intents against localhost:3000
-node scripts/eval.ts https://your-app.vercel.app 25
+node scripts/eval.ts https://twiggy-genie-app-omega.vercel.app 25
 ```
 
 `EVAL_DELAY_MS` spaces requests out for free-tier rate limits.
@@ -200,6 +202,6 @@ What this means for size and cost is in [docs/capacity.md](docs/capacity.md). Ho
 
 An earlier run failed 12 of 50 people: pressing "place" twice could crash on a cart the first press had just emptied. The cart is now read once per check. No order was wrong or doubled.
 
-These numbers cover ordering over MCP, not chat, and have not been repeated on Vercel and Neon.
+These numbers cover ordering over MCP, not chat, and the crowds have not been repeated on Vercel and Neon. On the live site all 15 trap tasks pass (27 December 2026), and with 2 people at once a full order took 0.9 s.
 
 Baseline: a fake model that only asks a question passes 6 of the first 14 intents, so read task success against that.

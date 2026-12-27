@@ -1,6 +1,6 @@
 # Put Twiggy online
 
-Checked against the code and the Vercel and Neon docs on 27 December 2026. Not yet tried on a real account, so a button may be worded slightly differently.
+Checked against the code and the Vercel and Neon docs on 27 December 2026. The live site was set up that day in a shorter way: import the repo in Vercel first, then **Storage**, **Create Database**, **Neon** creates the database there and sets `DATABASE_URL`. Choose **Redeploy** afterwards.
 
 Never paste a key or the database address into a chat, an issue or this repo.
 
@@ -17,7 +17,7 @@ Set a monthly limit at your AI provider. `/api/eval/token` is open to everyone, 
 ## 3. Site (Vercel)
 
 1. Sign up at vercel.com **with GitHub**, on the Hobby plan.
-2. Open vercel.com/new and import `twiggy-genie`. Leave the framework and build settings alone.
+2. Open vercel.com/new and import `twiggy-genie`. Set **Application Preset** to **Next.js** if it says Services. Leave the build settings alone.
 3. Under **Environment Variables** add these. All but the first and last are in your `.env.local`.
 
 | Name | What it does |
@@ -29,7 +29,7 @@ Set a monthly limit at your AI provider. `/api/eval/token` is open to everyone, 
 | `CATALOGUE_SECONDS` | Set it to `300`: far less data to load from the free database |
 
 4. Mark `DATABASE_URL` and every name ending in `_KEY` as secret. Do not add `ADMIN_EMAILS` yet.
-5. Click **Deploy**. Then use the short address under **Domains**.
+5. Click **Deploy**. Then use the address shown under **Domains**: Vercel adds a word when the plain name belongs to somebody else.
 
 ## 4. Check
 
