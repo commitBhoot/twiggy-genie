@@ -21,12 +21,12 @@ function useTyped(text: string) {
 
 /** Genie writes light markdown: paragraphs, bold and lists. Everything else stays as text. */
 function Reply({ typed, live }: { typed: string; live: boolean }) {
-  // bold that is still being typed is closed already, and stars at the end wait, so they never show
-  const cut = live ? typed.replace(/\*+$/, "") : typed;
-  const shown = cut.split("**").length % 2 ? cut : `${cut}**`;
+  // stars at the end wait while Genie types, and bold is closed on every line, so they never show
+  const shown = live ? typed.replace(/\*+$/, "") : typed;
   return (
     <div className={`reply ${live ? "live" : ""}`}>
-      {shown.split("\n").filter((l) => l.trim()).map((line, i) => {
+      {shown.split("\n").filter((l) => l.trim()).map((text, i) => {
+        const line = text.split("**").length % 2 ? text : text.endsWith("**") ? text.slice(0, -2) : `${text}**`;
         const item = line.match(/^\s*(?:[*-]|(\d+)\.)\s+(.*)/);
         return item ? <p className="item" key={i}><span aria-hidden="true">{item[1] ? `${item[1]}.` : "–"}</span><span>{bold(item[2])}</span></p> : <p key={i}>{bold(line)}</p>;
       })}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { about } from "./about.ts";
 import { api, ApiError } from "./api.ts";
 import { DietMark, Icon, Spice } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
@@ -19,6 +20,7 @@ export function DishCard({ dish, add, open, inCart }: { dish: ListedDish } & Dis
       <Plate name={dish.name} large />
       <div className="pick-text">
         <h3><button className="link" onClick={() => open(dish.dish_id)}>{dish.name}</button></h3>
+        <p className="about">{about(dish.name)}</p>
         <p className="meta">{dish.restaurant_name && `${dish.restaurant_name}, `}{dish.eta_minutes} min, rated {dish.rating}</p>
         {dish.reasons.length > 0 && <ul className="reasons">{dish.reasons.slice(0, 2).map((r) => <li key={r}><Icon name="check" />{r}</li>)}</ul>}
         <p className="meta facts"><DietMark type={dish.veg_type} jain={dish.jain_friendly} /><Spice level={dish.spice_level} /><span>{allergenLine(dish.allergens)}</span></p>
@@ -69,6 +71,7 @@ export function DishModal({ dishId, onClose, open, add }: { dishId: string; onCl
   return (
     <Modal title={dish.name} name onClose={onClose}>
       <Plate name={dish.name} large />
+      <p className="about">{about(dish.name)}</p>
       <p className="meta">{restaurant.name}, {restaurant.cuisine}{!restaurant.is_open && ", closed now"}</p>
       {error && <p className="error" role="alert"><Icon name="alert" />{error}</p>}
       {!allowed && (

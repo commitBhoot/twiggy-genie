@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { about } from "./about.ts";
 import { DietMark, Icon } from "./icons.tsx";
 import { allergenLine, rupees } from "./logic.ts";
 import { Plate } from "./Plate.tsx";
@@ -19,6 +20,7 @@ export function MenuRow({ dish, count, busy, change, open }: { dish: Dish; count
       <Plate name={dish.name} />
       <div>
         <h3>{open ? <button className="link" onClick={open}>{dish.name}</button> : dish.name}</h3>
+        <p className="about">{about(dish.name)}</p>
         <p className="meta"><DietMark type={dish.veg_type} jain={dish.jain_friendly} /></p>
         <p className="meta">Rated {dish.rating}, {dish.eta_minutes} min</p>
         <p className="meta">{allergenLine(dish.allergens)}</p>

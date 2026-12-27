@@ -73,6 +73,7 @@ export function useChat() {
         for (const part of parts) if (part.startsWith("data:")) onEvent(JSON.parse(part.slice(5)));
       }
       if (!finished && !error) error = "Genie stopped before finishing.";
+      else if (!error && !reply.trim()) error = "Genie sent an empty answer.";
     } catch (e) {
       error = e instanceof ApiError ? e.message : "The connection was lost. Check it and try again.";
     }

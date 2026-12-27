@@ -4,8 +4,11 @@ import { Icon } from "./icons.tsx";
 /** Closing goes through the native dialog, which gives focus back to whatever opened it. */
 export const closeModal = (inside: Element) => inside.closest("dialog")?.close();
 
-/** Gives the keyboard a place again when the button that was pressed is gone after the next paint. */
-export const refocus = (selector: string) => requestAnimationFrame(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }); });
+/** Gives the keyboard a place again when the button that was pressed is gone after one of the next paints; a slow device needs more than one. */
+export const refocus = (selector: string, tries = 12) => requestAnimationFrame(() => {
+  if (document.activeElement === document.body) document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  else if (tries) refocus(selector, tries - 1);
+});
 
 /** Brings a panel in from `from`. Not a CSS animation, because those stop when Windows has its animations off; this one is short and only a press starts it. */
 export const enter = (element: Element, from: Keyframe, more: KeyframeAnimationOptions = {}) => element.animate([from, {}], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards", ...more });

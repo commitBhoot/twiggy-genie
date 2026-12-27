@@ -107,3 +107,6 @@ export function turnsFrom(history: { role: string; content: string }[], nextId: 
   }
   return turns;
 }
+
+/** The address with its city, once. */
+export const fullAddress = ({ address, city }: { address: string; city: string }) => (address.toLowerCase().includes(city.toLowerCase()) ? address : `${address}, ${city}`);

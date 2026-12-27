@@ -1,6 +1,9 @@
 // node --test app/components/logic.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import dishes from "../../data/dishes.json" with { type: "json" };
+import { allergensNamed } from "../../lib/guard.ts";
+import { about } from "./about.ts";
 import { clock, describeStep, foundDishes, mergeOrders, sameCart, turnsFrom } from "./logic.ts";
 import type { Cart, Order } from "./types.ts";
 
@@ -42,3 +45,13 @@ test("saved chat becomes turns", () => {
 });
 
 test("countdown", () => assert.equal(clock(65), "1:05"));
+
+test("every dish has a description, and it names no allergen the restaurant does not declare", () => {
+  const known = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree_nut"];
+  for (const { name, allergens } of dishes) {
+    const text = about(name);
+    assert.ok(text, `${name} has no description`);
+    const named = text.split(/[^\p{L}]+/u).filter(Boolean).flatMap(allergensNamed).filter((a) => known.includes(a));
+    assert.deepEqual(named.filter((a) => !allergens.includes(a)), [], name);
+  }
+});

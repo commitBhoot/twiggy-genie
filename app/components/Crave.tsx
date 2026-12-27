@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { about } from "./about.ts";
 import { api } from "./api.ts";
 import type { DishActions } from "./DishCard.tsx";
 import { DietMark, Icon } from "./icons.tsx";
@@ -70,6 +71,7 @@ export function CraveCards({ dishes, city, vote, add, open, inCart }: DishAction
             </div>
             <div className="pick-text">
               <h3><button className="link" onClick={() => open(d.dish_id)}>{d.name}</button></h3>
+              <p className="about">{about(d.name)}</p>
               <p className="meta">{d.restaurant_name}, {d.eta_minutes} min, rated {d.rating.toFixed(1)}</p>
               {d.trend || d.post ? <p>{words && `“${words}” `}<Source dish={d} seen={seen} /></p> : <p>{d.reasons.slice(0, 2).join(". ")}</p>}
               <p className="meta facts"><DietMark type={d.veg_type} jain={d.jain_friendly} /><span>{allergenLine(d.allergens)}</span></p>

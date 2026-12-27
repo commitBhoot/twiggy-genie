@@ -3,7 +3,7 @@ import { api } from "./api.ts";
 import { CraveCards, seen, useCrave } from "./Crave.tsx";
 import type { DishActions } from "./DishCard.tsx";
 import { Icon } from "./icons.tsx";
-import { CRAVINGS, rupees, words } from "./logic.ts";
+import { CRAVINGS, fullAddress, rupees, words } from "./logic.ts";
 import { MenuRow } from "./MenuRow.tsx";
 import { enter } from "./Modal.tsx";
 import { fieldOf, Plate } from "./Plate.tsx";
@@ -116,7 +116,7 @@ export function Food({ user, picks, place, visit, fail, less, askGenie, onAddres
     return <Menu key={place.id} {...place} user={user} fail={fail} less={less} back={() => visit(null)} {...actions} add={add} />;
   }
   const shown = new Map<string, number>();
-  const address = user.address.toLowerCase().includes(user.city.toLowerCase()) ? user.address : `${user.address}, ${user.city}`;
+  const address = fullAddress(user);
   return (
     <section className="food">
       <div className="food-hero">
@@ -184,7 +184,7 @@ export function Food({ user, picks, place, visit, fail, less, askGenie, onAddres
   );
 }
 
-const PhotoNote = () => <p className="meta">Photos show the dish, not this restaurant’s own plate. <a className="link" href="/credits">Photo credits</a></p>;
+const PhotoNote = () => <p className="meta">Photos and descriptions show the usual dish, not this restaurant’s own plate. <a className="link" href="/credits">Photo credits</a></p>;
 
 type MenuData = { restaurant: Restaurant; dishes: Dish[]; hidden_for_your_diet_or_allergies: number };
 
