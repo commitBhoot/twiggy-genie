@@ -71,12 +71,18 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
   useEffect(() => {
     refresh();
     api<Order[]>("orders").then(showOrders).catch(() => {});
-    const source = new EventSource("/api/orders/stream");
-    source.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      if (Array.isArray(data)) showOrders(data);
+    let source: EventSource, again: ReturnType<typeof setTimeout>;
+    const listen = () => {
+      source = new EventSource("/api/orders/stream");
+      source.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (Array.isArray(data)) showOrders(data);
+      };
+      // the browser reconnects by itself, except after an error page
+      source.onerror = () => { if (source.readyState === EventSource.CLOSED) again = setTimeout(listen, 5000); };
     };
-    return () => source.close();
+    listen();
+    return () => { source.close(); clearTimeout(again); };
   }, []); // everything used above only touches refs and state setters
 
   useEffect(() => {

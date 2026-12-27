@@ -30,9 +30,9 @@ Counted by reading the code. Each query is its own database transaction.
 | Approve, then refresh the cart | 12 | 3 |
 | One Genie message (2 tool calls) | about 16 | about 6 |
 | Tab open, no order on the way | 1 every 10 s | 0 |
-| Tab open, order on the way | 1 every 2 s | 0 |
+| Tab open, order on the way | 1 every 10 s, and 1 at each status change | 0 |
 
-An order is "on the way" for 3 minutes in the simulator. Watching it costs about 88 queries, more than the 36 needed to choose and place it. Real 30-minute deliveries would cost about ten times more.
+An order is "on the way" for 3 minutes in the simulator. Watching it costs about 24 queries (measured on 27 December with 100 people watching; it was 86). The tables below were worked out before this change, with a check every 2 seconds, so they are too high for open tabs. Real 30-minute deliveries would cost about ten times more.
 
 ### Load per 1,000 people at once
 
@@ -142,7 +142,7 @@ The reasons are in [reference projects](reference-projects.md#what-twiggy-takes-
 | Queue | Placing an order calls no outside system. Status comes from the clock | Outside calls add more than about 0.5 s to the slowest 5% of orders, or must be retried later. Start with a Postgres table |
 | Kafka or RabbitMQ | There are no messages to send | A Postgres queue is in use, and its backlog keeps growing at busy times |
 | Microservices | One app is simpler, and more copies of it is the cheaper fix | One part needs very different scaling, or separate teams block each other |
-| Read replica | On the laptop, app processor time was the limit, not the database | Neon's processor stays above about 70% at busy times, mostly from reads, after the open-tab query is fixed |
+| Read replica | On the laptop, app processor time was the limit, not the database | Neon's processor stays above about 70% at busy times, mostly from reads, now that open tabs ask less often |
 
 The 0.5 s and 70% are our starting points, not measurements.
 

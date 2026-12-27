@@ -22,6 +22,15 @@ Measured on 26 December 2026: four servers, one Postgres and the test program on
 
 **What Redis would have changed: very little.** Keeping menus in memory, the job Redis would do, barely moved the result. The big gain came from one slow cart query. Redis would have hidden that query for a while, and carts must be read fresh anyway. The steps are in [capacity.md](capacity.md#6-measured-results).
 
+**Redis for checking an order's status?** Looked at on 27 December 2026. One lookup takes Postgres 0.17 ms (median of 2,000, with 30,000 orders stored), so a faster store has nothing to save. The waste was asking too often: the page's server looked every 2 seconds, although a status changes at known times. It now waits until the next change is due, and 10 seconds at most.
+
+| 100 people each watching one order to the end | Before | Now |
+|---|---|---|
+| Lookups per order | 85.8 | 24.1 |
+| A new status appears after (median) | 1.3 s | 0.1 s |
+
+The price: an order placed or cancelled by another assistant can take up to 10 seconds to show in an open tab, instead of 2. With real restaurants the times are not known ahead; then Postgres `LISTEN/NOTIFY` or Redis messages would be the next step.
+
 The limit we hit was the laptop: with 3,000 requests open at once, Windows refused about 1 person in 10.
 
 ## How many orders they take

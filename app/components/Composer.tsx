@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
 import type { useVoice } from "../voice/useVoice";
 import { Icon } from "./icons.tsx";
 
@@ -12,9 +12,15 @@ export function withTranscript({ text, spoken }: Draft, heard: string): Draft {
   return { text: next, spoken: !text.trim() || text === spoken ? next : heard };
 }
 
+/** The last few seconds of the user's own voice: new sound comes in at the right, and a pause is flat. */
 function Waveform({ level }: { level: number }) {
-  const [levels, setLevels] = useState<number[]>(() => Array(28).fill(0));
-  useEffect(() => setLevels((past) => [...past.slice(1), level]), [level]);
+  const [levels, setLevels] = useState<number[]>(() => Array(40).fill(0));
+  const now = useRef(level);
+  now.current = level;
+  useEffect(() => {
+    const timer = setInterval(() => setLevels((past) => [...past.slice(1), now.current]), 60);
+    return () => clearInterval(timer);
+  }, []);
   return <span className="wave" aria-hidden="true">{levels.map((l, i) => <i key={i} style={{ transform: `scaleY(${Math.max(0.08, l)})` }} />)}</span>;
 }
 
@@ -51,16 +57,16 @@ export function Composer({ draft, setDraft, voice, busy, awaiting, onSend, onNew
         {voice.state !== "idle" && (
           <div className={`voice-state ${voice.state}`}>
             <span>{VOICE_STATES[voice.state]}</span>
-            {listening && <Waveform level={voice.level} />}
             {voice.state === "speaking" && <button type="button" className="btn quiet" onClick={voice.stopSpeaking}><Icon name="stop" />Stop speaking</button>}
           </div>
         )}
         {voice.error && <p className="error" role="alert"><Icon name="alert" />{voice.error}</p>}
         <div className="composer-row">
-          <button type="button" className={`mic ${voice.state}`} onClick={toggleMic} disabled={!voice.canListen} aria-disabled={voice.state === "processing"}
+          <button type="button" className={`mic ${voice.state}`} style={{ "--level": listening ? voice.level : 0 } as CSSProperties} onClick={toggleMic} disabled={!voice.canListen} aria-disabled={voice.state === "processing"}
             aria-label={listening ? "Stop listening" : "Speak your order"}>
             <Icon name={listening ? "stop" : "mic"} />
           </button>
+          {listening && <Waveform level={voice.level} />}
           <textarea rows={1} autoFocus={busy} aria-label="Message Genie" placeholder="Dish, mood or budget" maxLength={1000} value={draft.text}
             aria-describedby="composer-hint" onKeyDown={onKeyDown}
             onChange={(e) => setDraft(e.target.value.trim() ? { ...draft, text: e.target.value } : { ...EMPTY, text: e.target.value })} />

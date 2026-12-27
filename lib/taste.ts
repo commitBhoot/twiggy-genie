@@ -1,7 +1,7 @@
 // What this person and this city like, worked out from real orders. Every dish offered here comes out of search(),
 // so diet, allergies and opening status are already enforced: ranking can only reorder safe dishes.
 import type { User } from "./auth.ts";
-import { charges, CUISINES, search } from "./commerce.ts";
+import { charges, CUISINES, search, type SearchFilters } from "./commerce.ts";
 import { remember } from "./cache.ts";
 import { livePosts, type Post } from "./creators.ts";
 import { q } from "./db.ts";
@@ -237,22 +237,27 @@ function todaysSpecial(judged: Judged[], city: string, day: string) {
   return j && show("Today's special", j, [...bargain(j), `Rated ${j.d.rating}`]);
 }
 
-type CraveCard = ReturnType<typeof show> & { saved: boolean; special?: boolean; post?: Omit<Post, "dish_id">; trend?: Short; options?: CraveCard[] };
+type CraveCard = ReturnType<typeof show> & { saved: boolean; special?: boolean; post?: Omit<Post, "dish_id">; trend?: Short };
 /**
- * The Crave feed: one dish at a time, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now.
+ * The dishes for a craving, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now.
+ * `filters` are those of the restaurant search, but `min_rating` is about the dish.
  * `reels` shows only dishes that a video is about. Five trending ones, then creators. The video itself is not shown: its words are quoted, the restaurant, dish, photo and price are ours.
  * Today's special comes first. Creator posts and trending Shorts go in between, and only on dishes that already passed this person's rules.
  */
-export async function crave(user: User, { craving, saved, reels }: { craving?: Craving; saved?: boolean; reels?: boolean } = {}, extra: string[] = [], now = new Date()): Promise<{ dishes: CraveCard[] }> {
-  const [{ judged, taste, votes, day }, posts, trends] = await Promise.all([judgeAll(user, extra, now), saved ? [] : livePosts(user.city), saved ? [] : trending()]);
+export async function crave(user: User, { craving, saved, reels, filters }: { craving?: Craving; saved?: boolean; reels?: boolean; filters?: SearchFilters } = {}, extra: string[] = [], now = new Date()): Promise<{ dishes: CraveCard[] }> {
+  const [{ judged, taste, votes, day }, match, posts, trends] = await Promise.all([judgeAll(user, extra, now),
+    filters && search(user, { ...filters, min_rating: undefined, limit: 1000, dishes_each: 1000 }, extra), saved ? [] : livePosts(user.city), saved ? [] : trending()]);
   const liked = new Set(votes.filter((v) => v.liked).map((v) => v.dish_id));
   const skipped = new Set(votes.filter((v) => !v.liked && v.recent).map((v) => v.dish_id));
-  const fits = judged.filter((j) => (saved ? liked.has(j.d.dish_id) : !skipped.has(j.d.dish_id) && (!craving || FITS[craving](j.d, taste))));
+  const matching = match && new Set(match.results.flatMap((r) => r.dishes.map((d) => d.dish_id)));
+  const passes = (d: { dish_id: string; rating: number }) => (!matching || matching.has(d.dish_id)) && d.rating >= (filters?.min_rating ?? 0);
+  const all = judged.filter((j) => (saved ? liked.has(j.d.dish_id) : !skipped.has(j.d.dish_id) && (!craving || FITS[craving](j.d, taste))));
+  const fits = all.filter((j) => passes(j.d));
   const card = (j: Judged) => ({ ...show(craving ?? j.d.cuisine, j, [...bargain(j), ...j.reasons]), saved: liked.has(j.d.dish_id) });
   if (saved) return { dishes: fits.map(card) };
 
-  const best = !craving && !reels && todaysSpecial(fits, user.city, day);
-  const special = best ? [{ ...best, saved: liked.has(best.dish_id), special: true }] : [];
+  const best = !craving && !reels && todaysSpecial(all, user.city, day); // the same dish whatever the filters
+  const special = best && passes(best) ? [{ ...best, saved: liked.has(best.dish_id), special: true }] : [];
   const shown = new Set(special.map((d) => d.dish_id));
   const take = (j: Judged | undefined) => (j && !shown.has(j.d.dish_id) && shown.add(j.d.dish_id) ? [card(j)] : []);
   // creators first, so that a trending video never takes the dish someone made a post about
@@ -275,14 +280,7 @@ export async function crave(user: User, { craving, saved, reels }: { craving?: C
     used.add(trend.about);
     hot.push(...take(j).map((d) => ({ ...d, trend })));
   }
-  if (reels) {
-    // the dish on the poster first, then the best one of every other restaurant that has it
-    const options = (first: CraveCard, same: (j: Judged) => boolean) => {
-      const places = new Set([first.restaurant_name]);
-      return [first, ...fits.filter((j) => same(j) && !places.has(j.d.restaurant_name) && places.add(j.d.restaurant_name)).map(card)];
-    };
-    return { dishes: [...hot, ...made].map((d) => ({ ...d, options: options(d, (j) => (d.trend ? shows(d.trend, { name: j.name, veg_type: j.d.veg_type }) : baseName(j.name) === baseName(d.name))) })) };
-  }
+  if (reels) return { dishes: [...hot, ...made] };
   const between = Array.from({ length: 5 }, (_, i) => [...hot.slice(i, i + 1), ...made.slice(i, i + 1)]).flat();
   const plain = distinct(fits).filter((j) => !shown.has(j.d.dish_id)).slice(0, 20).map(card);
   // two ordinary dishes, then one with a video

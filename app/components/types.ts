@@ -22,8 +22,6 @@ export type CraveDish = Pick & {
   post?: { id: number; handle: string; url: string; line: string; brand: string | null };
   /** One of the most viewed YouTube Shorts of the week about this dish. */
   trend?: { id: string; channel: string; said: string; views: number; paid: boolean };
-  /** In Reels: the same dish from each restaurant that has it, this one first. */
-  options?: CraveDish[];
 };
 export type CreatorPost = {
   id: number; status: "pending" | "approved" | "rejected"; handle: string; url: string; line: string; brand: string | null;
@@ -71,6 +69,6 @@ export type Approval = { preview: Preview; expiresAt: number; step: 1 | 2; secon
 
 export type Step = { name: string; args: any; ok?: boolean; result?: string; data?: any };
 export type Turn = {
-  id: number; kind: "turn"; user: string; spoken: boolean; steps: Step[]; reply: string; error: string; done: boolean;
+  id: number; kind: "turn"; user: string; spoken: boolean; steps: Step[]; reply: string; error: string; done: boolean; /** The answer is arriving now. */ writing?: boolean;
 };
 export type Entry = Turn | { id: number; kind: "note"; text: string };

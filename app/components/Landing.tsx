@@ -28,7 +28,7 @@ export function Landing({ enter }: { enter: (how: "login" | "account") => void }
   return (
     <div className="landing">
       <header>
-        <p className="wordmark"><Mark />Twiggy Genie</p>
+        <a className="wordmark" href="/"><Mark />Twiggy Genie</a>
         <nav aria-label="On this page"><a href="#how">How it works</a><a href="#more">What you can do</a><a href="#questions">Questions</a></nav>
         <button className="link" onClick={() => enter("login")}>Log in</button>
         <button className="btn primary" onClick={() => enter("account")}>Create account</button>

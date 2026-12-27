@@ -1,5 +1,7 @@
+import { useEffect, useRef } from "react";
 import { Icon } from "./icons.tsx";
 import { DIET_NAMES, isActive, rupees, STATUS_NAMES, words } from "./logic.ts";
+import { enter } from "./Modal.tsx";
 import { Plate } from "./Plate.tsx";
 import type { Order, User } from "./types.ts";
 
@@ -10,8 +12,15 @@ export function Sidebar({ user, orders, open, inert, onClose, onReorder, onView,
   user: User; orders: Order[]; open: boolean; inert: boolean; onClose: () => void;
   onReorder: (order: Order) => void; onView: (view: "profile" | "taste" | "metrics" | "connect" | "creator") => void; onLogout: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  const was = useRef(open);
+  useEffect(() => {
+    // visible until it is out of sight again
+    if (was.current !== open) enter(panel.current!, { transform: open ? "translateX(100%)" : "none", visibility: "visible" });
+    was.current = open;
+  }, [open]);
   return (
-    <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Your account" inert={inert} id="sidebar">
+    <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Your account" inert={inert} id="sidebar" ref={panel}>
       <div className="sidebar-head">
         <Avatar name={user.name} />
         <h2>{user.name}</h2>

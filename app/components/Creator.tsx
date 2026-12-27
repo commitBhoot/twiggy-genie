@@ -5,7 +5,7 @@ import { rupees } from "./logic.ts";
 import { Modal } from "./Modal.tsx";
 import type { CreatorPage, CreatorPost, SearchResults } from "./types.ts";
 
-const STATUS = { pending: "Waiting for review", approved: "Shown in Crave", rejected: "Not accepted" };
+const STATUS = { pending: "Waiting for review", approved: "Shown on the Food page", rejected: "Not accepted" };
 
 const About = ({ post }: { post: CreatorPost }) => (
   <>
@@ -50,7 +50,7 @@ export function CreatorModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="Creator posts" onClose={onClose}>
-      <p>Link your own Instagram reel or YouTube Short to a dish. People see it in Crave and can order the dish from there. Each post is checked by a person first.</p>
+      <p>Link your own Instagram reel or YouTube Short to a dish. People see it on the Food page and can order the dish from there. Each post is checked by a person first.</p>
       <form className="fields" onSubmit={submit} onChange={() => setSent(false)}>
         <label>Link to your video<input name="url" type="url" required maxLength={300} placeholder="https://www.instagram.com/reel/..." /></label>
         <label>Your name there<input name="handle" required maxLength={31} placeholder="@name" /></label>

@@ -7,7 +7,7 @@ export type Seen = (dish: CraveDish, did: "open" | "add") => void;
 
 /** What a card is, said before anything else on it. Paid posts always say so. */
 export function Label({ dish: { special, post, trend }, city }: { dish: CraveDish; city: string }) {
-  const text = special ? `Today’s special in ${city}` : trend ? "Trending on YouTube this week" : post?.brand ? `Paid partnership with ${post.brand}` : post && "From a creator";
+  const text = special ? `Today’s special in ${city}` : trend ? "Trending on YouTube" : post?.brand ? `Paid partnership with ${post.brand}` : post && "From a creator";
   return text ? <p><span className="crave-label">{text}</span>{trend?.paid && <span className="crave-label">Includes paid promotion</span>}</p> : null;
 }
 
@@ -96,7 +96,7 @@ export function Reels({ dishes: ranked, user, seen, visit }: { dishes: CraveDish
       </div>
       {dishes.length > 1 && (
         <div className="slider-steps" role="group" aria-label="Choose a reel">
-          {dishes.map((d, i) => <button key={d.dish_id} className="dot" aria-label={`Reel ${i + 1}, ${plain(d.name)}`} aria-pressed={i === front} onClick={() => go(i - front)} />)}
+          {dishes.map((d, i) => <button key={d.dish_id} className="dot" aria-label={`Reel ${i + 1}, ${plain(d.name)}`} aria-pressed={i === front} onClick={() => go(i - (aim.current ?? nearest()) % n)} />)}
         </div>
       )}
       <p className="sr-only" aria-live="polite">{plain((dishes[front] ?? dishes[0]).name)}</p>

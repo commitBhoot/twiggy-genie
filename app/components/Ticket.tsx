@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DietMark, Icon } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
 import { allergenLine, clock, isActive, rupees, STATUS_NAMES } from "./logic.ts";
+import { enter } from "./Modal.tsx";
 import { OrderTicket } from "./OrderTicket.tsx";
 import type { Approval, Cart, CartItem, Order } from "./types.ts";
 
@@ -151,6 +152,7 @@ export function TicketRail({ cart, approval, orders, budget, sheetOpen, inert, o
   const left = useSecondsLeft(approval?.expiresAt);
   const filled = !!cart?.items.length;
   const state: State = !approval ? "draft" : left === 0 ? "expired" : approval.step === 2 ? "second" : "awaiting";
+  useEffect(() => { if (sheetOpen) enter(rail.current!.parentElement!, { opacity: 0, transform: "translateX(100%)" }); }, [sheetOpen]);
   // controls that vanish with a state change hand focus to the rail instead of losing it
   const toTop = () => {
     rail.current?.focus({ preventScroll: true });

@@ -241,6 +241,20 @@ test("the fair price matches Python, and the value pick is not dearer than its f
   }
 });
 
+test("filters on a craving look at every open dish, not only the ones first shown", async () => {
+  const p = await person({ allergens: ["peanut"] });
+  const user = await p.me();
+  const feed = async (filters?: object) => (await taste.crave(user, { filters }, [], NOW)).dishes;
+  const cheap = (await shop.search(user, { max_price: 200, limit: 1000, dishes_each: 1000 })).results.flatMap((r) => r.dishes);
+  const names = new Set(cheap.map((d) => baseName(d.name)));
+  const shown = await feed({ max_price: 200 });
+  assert.ok(shown.length > (await feed()).filter((d) => d.price <= 200).length);
+  assert.equal(shown.length, Math.min(names.size, 21));
+  assert.ok(shown.every((d) => d.price <= 200 && !d.allergens.includes("peanut")));
+  assert.ok((await feed({ min_rating: 4.5 })).every((d) => d.rating >= 4.5), "the rating is the dish's own");
+  assert.deepEqual(await feed({ query: "zzzz" }), []);
+});
+
 test("the Crave feed shows safe dishes once each, and learns from Save and Skip", async () => {
   const p = await person({ allergens: ["peanut"] });
   const feed = async (o: object = {}) => (await taste.crave(await p.me(), o, [], NOW)).dishes;

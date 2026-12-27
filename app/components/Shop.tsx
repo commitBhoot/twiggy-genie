@@ -11,7 +11,7 @@ import { HostGroup, useGroup } from "./Group.tsx";
 import { Plate } from "./Plate.tsx";
 import { Icon, Mark } from "./icons.tsx";
 import { plain } from "./logic.ts";
-import { refocus } from "./Modal.tsx";
+import { enter, refocus } from "./Modal.tsx";
 import { Avatar, Sidebar } from "./Sidebar.tsx";
 import { TicketRail } from "./Ticket.tsx";
 import type { Place, Suggestions, User } from "./types.ts";
@@ -20,6 +20,7 @@ import { useTicket } from "./useTicket.ts";
 
 type View = "profile" | "taste" | "metrics" | "connect" | "creator" | null;
 type Tab = keyof typeof TABS;
+const dim = (scrim: HTMLElement | null) => { if (scrim) enter(scrim, { opacity: 0 }); };
 const TABS = { food: "Food", genie: "Genie", group: "Group" };
 
 export function Shop({ user, reload }: { user: User; reload: () => void }) {
@@ -119,6 +120,15 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     showTab(next);
   }
 
+  /** The start: the Food page from the top, without a search or filters. */
+  const [visits, setVisits] = useState(0);
+  function home() {
+    setPanel(null);
+    setPlace(null);
+    setTab("food");
+    setVisits(visits + 1);
+  }
+
   // friends change the host's cart, so the ticket follows on every screen
   const hosted = useGroup("group");
   const eating = JSON.stringify(hosted.group?.people);
@@ -135,7 +145,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const talking = chat.entries.some((e) => e.kind === "turn");
   const composer = (
     <Composer draft={draft} setDraft={setDraft} voice={voice} busy={chat.busy} awaiting={!!ticket.approval} onSend={send}
-      onNewChat={talking ? () => { voice.stopSpeaking(); chat.reset().then(() => { ticket.voidApproval(); setDraft(EMPTY); refocus(".composer textarea, .composer input"); }, fail); } : undefined} />
+      onNewChat={talking ? () => { voice.stopSpeaking(); chat.reset().then(() => { ticket.voidApproval(); setDraft(EMPTY); refocus(".composer textarea"); }, fail); } : undefined} />
   );
 
   return (
@@ -148,7 +158,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
 
       <div className="center" inert={panel !== null}>
         <header className="topbar">
-          <p className="wordmark"><Mark /><span>Twiggy Genie</span></p>
+          <button className="wordmark" aria-label="Twiggy Genie, back to the start" onClick={home}><Mark /><span>Twiggy Genie</span></button>
           <nav className="tabs" aria-label="Screens">
             {Object.entries(TABS).map(([key, name]) => <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key as Tab)}>{name}</button>)}
           </nav>
@@ -162,12 +172,12 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
               {talking && composer}
             </>
           )}
-          {tab === "food" && <Food {...dishActions} user={user} place={place} visit={setPlace} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
+          {tab === "food" && <Food key={visits} {...dishActions} user={user} picks={suggestions?.picks ?? []} place={place} visit={setPlace} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
           {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} onFood={() => { setTab("food"); refocus(".tabs [aria-current]"); }} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>
 
-      {panel && <div className="scrim" onClick={closePanel} />}
+      {panel && <div className="scrim" ref={dim} onClick={closePanel} />}
       <TicketRail {...ticket} orders={ticket.railOrders} budget={user.budget} open={setDishId} withFriends={() => { closePanel(); setTab("group"); }}
         sheetOpen={panel === "ticket"} inert={panel === "menu"} onToggleSheet={() => setPanel(panel === "ticket" ? null : "ticket")} />
 

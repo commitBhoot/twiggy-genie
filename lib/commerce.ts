@@ -379,6 +379,13 @@ export function statusAt(secondsSincePlaced: number, step = Number(process.env.S
   return STAGES.findLast(([, at]) => Math.max(0, secondsSincePlaced) >= at * step)![0];
 }
 
+/** Milliseconds until an order's status changes by itself, so nobody has to keep asking. Infinity once it is over. */
+export function untilNextStage(order: { status: string; placed_at: string }, now = Date.now(), step = Number(process.env.SIM_STAGE_SECONDS || 30)) {
+  if (order.status === "CANCELLED") return Infinity;
+  const next = STAGES.find(([, at]) => new Date(order.placed_at).getTime() + at * step * 1000 > now);
+  return next ? new Date(order.placed_at).getTime() + next[1] * step * 1000 - now : Infinity;
+}
+
 const orderView = (o: any) => ({
   order_id: o.id as string,
   status: o.cancelled_at ? "CANCELLED" : statusAt((Date.now() - new Date(o.placed_at).getTime()) / 1000),

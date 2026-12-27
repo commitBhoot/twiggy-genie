@@ -5,6 +5,7 @@ import { ALLERGENS, type User } from "./auth.ts";
 import * as shop from "./commerce.ts";
 import { audited } from "./audit.ts";
 import { AppError } from "./errors.ts";
+import { allergensNamed } from "./guard.ts";
 import { CRAVINGS, popularNow, recommend, tasteProfile } from "./taste.ts";
 
 const dish = z.object({
@@ -17,7 +18,7 @@ const restaurant = z.object({
   restaurant_id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(), is_open: z.boolean(),
 });
 const friend = { for: z.string().optional().describe("The friend this is for, in a group order"), eater: z.number().optional() };
-const avoid = { exclude_allergens: z.array(z.enum(ALLERGENS)).optional().describe("Allergies the user mentioned that are not in their profile") };
+const avoid = { exclude_allergens: z.array(z.string().max(40)).max(20).optional().describe(`Allergies the user mentioned that are not in their profile. Restaurants declare only these: ${ALLERGENS.join(", ")}`) };
 const orderId = { order_id: z.string().optional().describe("Leave out for the newest order") };
 const cart = {
   restaurant: restaurant.nullable(),
@@ -166,7 +167,12 @@ export function buildServer(user: User, extra: string[] = []) {
   for (const { name, description, inputSchema, outputSchema, run } of TOOLS) {
     server.registerTool(name, { description, inputSchema, outputSchema }, async (args: any) => {
       try {
-        const result = (await audited(user.id, name, () => run({ user, extra: [...extra, ...(args.exclude_allergens ?? [])] }, args))) as Record<string, unknown>;
+        const result = (await audited(user.id, name, () => {
+          const named: string[] = (args.exclude_allergens ?? []).flatMap(allergensNamed);
+          const unknown = named.filter((a) => !(ALLERGENS as readonly string[]).includes(a));
+          if (unknown.length) throw new AppError(`Restaurants do not declare ${unknown.join(", ")}, so it cannot be checked. Tell the user that before suggesting any dish. Known allergens: ${ALLERGENS.join(", ")}`, 400, "UNKNOWN_ALLERGEN");
+          return run({ user, extra: [...extra, ...named] }, args.exclude_allergens ? { ...args, exclude_allergens: named } : args);
+        })) as Record<string, unknown>;
         return { content: [{ type: "text" as const, text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {
         const known = error instanceof AppError;

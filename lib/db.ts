@@ -61,6 +61,7 @@ async function connect(): Promise<Query> {
     pool.on("error", (error) => console.error("idle database connection dropped", error));
     q = async (sql, params) => (await pool.query(sql, params)).rows;
   } else {
+    if (process.env.VERCEL) throw new Error("DATABASE_URL is not set"); // its disk cannot be written to
     const { PGlite } = await import("@electric-sql/pglite");
     const db = new PGlite(process.env.PGLITE_DIR ?? ".pglite");
     q = async (sql, params) => (await db.query(sql, params)).rows as any[];

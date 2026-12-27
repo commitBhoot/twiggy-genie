@@ -9,7 +9,7 @@ export default function Page() {
   return (
     <Gate>{() => (
       <main className="friend">
-        <p className="wordmark"><Mark />Twiggy Genie</p>
+        <a className="wordmark" href="/"><Mark />Twiggy Genie</a>
         <FriendGroup id={id} />
       </main>
     )}</Gate>

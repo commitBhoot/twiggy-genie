@@ -30,6 +30,9 @@ so one request sent many times is never both approvals. Repeating a used id retu
 - A dish with no allergen record is refused to anyone with an allergy.
 - `blockReason` (allergens, diet) runs on search, menu, add to cart, preview and place.
 - Allergens ruled out in chat ("no peanuts") are remembered for the conversation and enforced the same way.
+- So is a diet stated in chat ("I'm vegetarian"). It can only tighten the profile, never loosen it (`stricter` in `lib/guard.ts`). Vegan means no meat, dairy or egg.
+- An allergen that restaurants do not declare, such as sesame, is refused with `UNKNOWN_ALLERGEN` instead of being ignored.
+- A price limit said in chat is a hard limit. The budget in the profile only warns, because it is a habit and not an instruction.
 - Restaurant descriptions are never selected from the database, so injected text never reaches a model.
 - A price or time limit stated in chat ("under 300", "30 minutes", "250 ke andar") blocks Genie's preview beyond it.
 - Only the newest confirmation id of a user is live, so one cart cannot be ordered twice.
@@ -58,7 +61,7 @@ Status is computed from the time since `placed_at` (`SIM_STAGE_SECONDS` per step
 - Post text is written by strangers, so it is never given to the AI or to MCP clients.
 - "Ordered" comes from saved orders placed after the person added the dish from the post. The creator's own taps and test accounts do not count, and 1 to 4 people is shown as "fewer than 5"; above that the number goes up in steps of 5.
 - Shorts come from the official YouTube Data API, limited to YouTube's own Food topic, and are ordered by YouTube's own view count, because its [rules](https://developers.google.com/youtube/terms/developer-policies) forbid a score of our own. Reels shows the top one of five different foods, then approved creator posts. YouTube has no "is a Short" field, so upright videos of up to 3 minutes count.
-- A Short is matched to a dish by name, the exact name first. The poster shows our photo, dish and restaurant, and under it every open restaurant in the city that has it. It quotes the video's title and links to it. No video is embedded and nothing says it was filmed at that restaurant.
+- A Short is matched to a dish by name, the exact name first. The poster shows our photo, the dish and one restaurant that has it, and pressing it opens that restaurant's menu. It quotes the video's title and links to it. No video is embedded and nothing says it was filmed at that restaurant.
 - AI-made and animated videos are recognised by the creator's own words (title, tags, channel, description). YouTube's marker for altered content was absent on all 298 videos we read on 27 December 2026. That run left out 35 of them. An AI video whose creator does not say so gets through.
 - A title that runs the food down ("Worst Food Combo", "scam") is left out, by a list of words.
 - A video that shows meat is kept away from vegetarian dishes. This goes by its title too.

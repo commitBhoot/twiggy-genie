@@ -15,7 +15,7 @@ const { createUser, createToken, updateProfile, userByToken } = await import("..
 const { buildServer } = await import("../lib/mcp.ts");
 const { listOrders, statusAt } = await import("../lib/commerce.ts");
 const { loadChat, onUserMessage, orderGate, runAgent } = await import("../lib/agent.ts");
-const { isYes, statedAllergens, statedCap, statedEta } = await import("../lib/guard.ts");
+const { isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
 const api = await import("../app/api/[...path]/route.ts");
 
@@ -232,6 +232,47 @@ test("other common ways to state a price limit are read", () => {
   const cases: [string, number][] = [["under ₹1,500", 1500], ["up to ₹300", 300], ["not more than 300", 300], ["budget: 250", 250],
     ["300 rs ke andar", 300], ["250 rupaye ke andar", 250]];
   assert.deepEqual(cases.filter(([text, cap]) => statedCap(text) !== cap).map(([text]) => `${text} -> ${statedCap(text)}`), []);
+});
+
+test("price limits written after the number, or as a comparison, are read too", () => {
+  const cases: [string, number | null][] = [["300 max", 300], ["biryani, 300 rs max please", 300], ["cheaper than 300", 300], ["not above 300", 300], ["max total of rs 250", 250],
+    ["I have only 300 rupees", 300], ["₹300 limit", 300], ["300 or less", 300], ["30 min max", null], ["max 30 minutes", null], ["dosa from Dosa Point 35", null], ["over 300 is fine", null]];
+  assert.deepEqual(cases.filter(([text, cap]) => statedCap(text) !== cap).map(([text]) => `${text} -> ${statedCap(text)}`), []);
+});
+
+test("an allergy to a food counts as its allergen, a wish to skip that food does not", () => {
+  const cases: [string, string[]][] = [["I'm allergic to paneer", ["dairy"]], ["allergic to cream and mayonnaise", ["dairy", "egg"]], ["naan gives me an allergy", ["gluten"]],
+    ["I am vegan", ["dairy", "egg"]], ["something vegan please", ["dairy", "egg"]], ["no paneer please", []], ["I am not vegan", []], ["non-vegan is fine", []]];
+  for (const [text, allergens] of cases) assert.deepEqual(statedAllergens(text), allergens, text);
+});
+
+test("a diet stated in chat is read, a dish that names one is not", () => {
+  const cases: [string, string | null][] = [["I'm vegetarian", "veg"], ["I am a strict vegetarian", "veg"], ["i am vegan", "veg"], ["we are Jain", "jain"], ["main shakahari hoon", "veg"], ["main pure veg hoon", "veg"], ["I'm eggetarian", "eggetarian"],
+    ["main veg biryani lunga", null], ["veg biryani please", null], ["I am not vegetarian", null], ["jain food", null], ["I'm hungry", null]];
+  for (const [text, diet] of cases) assert.equal(statedDiet(text), diet, text);
+});
+
+test("a diet stated in chat holds on every screen and never loosens the profile", async () => {
+  for (const [diet, said] of [["nonveg", "I'm vegetarian"], ["jain", "I am vegetarian"]] as const) {
+    const user = await person({ diet, allergens: [] });
+    const state = await loadChat(user.id);
+    onUserMessage(state, said);
+    onUserMessage(state, "show me something spicy");
+    assert.equal(state.diet, "veg", "still there two messages later"); assert.equal(stricter(diet, state.diet), diet === "jain" ? "jain" : "veg");
+    await q("insert into chats values($1,$2) on conflict (user_id) do update set state=excluded.state", [user.id, JSON.stringify(state)]);
+    const { results } = (await user.http("GET", "restaurants?limit=20")).body;
+    assert.ok(results.length && results.every((r: any) => r.dishes.every((d: any) => d.veg_type === "veg")), said);
+  }
+});
+
+test("a token request may spell diet, allergens and city its own way, but nothing unknown is guessed", async () => {
+  const make = async (profile: object) => userByToken(await createToken(await createUser(`${Math.random()}@test.dev`, null, profile)));
+  const a = await make({ diet: "Vegetarian", allergens: ["Peanuts", "tree-nut", "milk"], city: "bangalore", budget: "500" });
+  assert.deepEqual([a.diet, [...a.allergens].sort(), a.city, a.budget], ["veg", ["dairy", "peanut", "tree_nut"], "Bengaluru", 500]);
+  const b = await make({ diet: "vegan", allergens: ["nuts"] });
+  assert.deepEqual([b.diet, [...b.allergens].sort()], ["veg", ["dairy", "egg", "peanut", "tree_nut"]]);
+  assert.deepEqual((await make({ diet: "non-veg", allergens: ["none"] })).allergens, []);
+  for (const bad of [{ diet: "keto" }, { diet: "veg", allergens: ["sesame"] }, { diet: "veg", city: "Paris" }, { allergens: [] }, null, "x"]) await assert.rejects(make(bad as object), JSON.stringify(bad));
 });
 
 test("a time range is not read as a price limit, and hours are a time limit", () => {
@@ -618,7 +659,7 @@ test("malformed requests get a 4xx, not a crash", async () => {
     ["POST", "orders/approve", "{"], ["POST", "orders/approve", { confirmation_id: p.id }], ["POST", "orders/approve", { confirmation_id: p.id, step: 3 }],
     ["POST", "orders/approve", { confirmation_id: p.id, step: "2" }], ["POST", "orders/approve", { confirmation_id: [p.id], step: 1 }],
     ["POST", "orders", { confirmation_id: p.id, confirm_high_value: "true" }],
-    ["PUT", "me", "null"], ["PUT", "me", {}], ["PUT", "me", { diet: "carnivore" }], ["PUT", "me", { diet: "veg", allergens: ["peanuts"] }],
+    ["PUT", "me", "null"], ["PUT", "me", {}], ["PUT", "me", { diet: "carnivore" }], ["PUT", "me", { diet: "veg", allergens: ["sesame"] }],
     ["POST", "chat", {}], ["POST", "chat", { message: "   " }], ["POST", "chat", { message: "yes", via: "VOICE" }],
     ["GET", "restaurants?max_price=abc"], ["GET", "restaurants?limit=0"], ["GET", "dishes/nope"], ["GET", "orders/nope"], ["POST", "orders/nope/cancel"],
     ["GET", "nope"], ["DELETE", "orders"],

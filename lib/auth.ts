@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { remember, together } from "./cache.ts";
 import { q } from "./db.ts";
+import { allergensNamed } from "./guard.ts";
 import { AppError } from "./errors.ts";
 
 export const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
@@ -16,7 +17,7 @@ export type User = {
   session: string;
 };
 
-export const profileSchema = z.object({
+const profileSchema = z.object({
   name: z.string().trim().min(1).max(80).default("Twiggy user"),
   city: z.enum(CITIES).default("Bengaluru"),
   address: z.string().trim().max(200).default(""),
@@ -26,6 +27,25 @@ export const profileSchema = z.object({
   allergens: z.array(z.enum(ALLERGENS)).default([]),
   budget: z.number().int().positive().max(100000).nullable().default(null),
 });
+
+const DIET_WORDS: Record<string, User["diet"]> = {
+  veg: "veg", vegetarian: "veg", "pure veg": "veg", vegan: "veg", jain: "jain", eggetarian: "eggetarian", eggitarian: "eggetarian",
+  nonveg: "nonveg", "non veg": "nonveg", nonvegetarian: "nonveg", "non vegetarian": "nonveg",
+};
+const CITY_WORDS: Record<string, string> = { ...Object.fromEntries(CITIES.map((c) => [c.toLowerCase(), c])), bangalore: "Bengaluru", bombay: "Mumbai", madras: "Chennai", "new delhi": "Delhi" };
+
+/** Other programs write "Vegetarian", "peanuts" or "Bangalore" and mean what we know. Whatever is still unknown is refused below, never guessed. */
+function readProfile(input: unknown) {
+  const p = { ...(input as Record<string, unknown>) };
+  const word = (v: unknown) => String(v).trim().toLowerCase().replace(/[\s_-]+/g, " ");
+  if (Array.isArray(p.allergens)) p.allergens = [...new Set(p.allergens.filter((a) => word(a) !== "none").flatMap((a) => (typeof a === "string" ? allergensNamed(a) : [a])))];
+  // vegan is no diet of the dataset, but it is exactly these three rules
+  if (word(p.diet) === "vegan") p.allergens = [...new Set([...((p.allergens as string[] | undefined) ?? []), "dairy", "egg"])];
+  p.diet = DIET_WORDS[word(p.diet)] ?? p.diet;
+  p.city = CITY_WORDS[word(p.city)] ?? p.city;
+  if (typeof p.budget === "string" && /^\d+$/.test(p.budget)) p.budget = Number(p.budget);
+  return profileSchema.parse(p);
+}
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -44,7 +64,7 @@ const centre = remember<{ lat: number; lng: number }>(() => 3600);
 
 /** Without a password nobody can log in to the account; it only works through its token. */
 export async function createUser(email: string, password: string | null, input: unknown): Promise<number> {
-  const p = profileSchema.parse(input);
+  const p = readProfile(input);
   const { lat, lng } = await locate(p.city, p.lat, p.lng);
   const rows = await q(
     `insert into users(email, pass_hash, name, city, address, lat, lng, diet, allergens, budget)
@@ -57,7 +77,7 @@ export async function createUser(email: string, password: string | null, input: 
 }
 
 export async function updateProfile(userId: number, input: unknown) {
-  const p = profileSchema.parse(input);
+  const p = readProfile(input);
   const { lat, lng } = await locate(p.city, p.lat, p.lng);
   await q(`update users set name=$2, city=$3, address=$4, lat=$5, lng=$6, diet=$7, allergens=$8, budget=$9 where id=$1`,
     [userId, p.name, p.city, p.address || `${p.city} city centre`, lat, lng, p.diet, JSON.stringify(p.allergens), p.budget]);

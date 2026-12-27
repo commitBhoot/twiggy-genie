@@ -7,7 +7,7 @@ process.env.PGLITE_DIR = "memory://";
 process.env.DATABASE_URL = "";
 const { createUser, createToken, userByToken } = await import("../lib/auth.ts");
 const { buildServer } = await import("../lib/mcp.ts");
-const { addToCart, clearCart, previewOrder, statusAt } = await import("../lib/commerce.ts");
+const { addToCart, clearCart, previewOrder, statusAt, untilNextStage } = await import("../lib/commerce.ts");
 const { blockReason, statedAllergens, isYes } = await import("../lib/guard.ts");
 const { q } = await import("../lib/db.ts");
 
@@ -108,6 +108,13 @@ test("above 2000 rupees needs a second confirmation", async () => {
   assert.match(refused.error, /2000/);
   const order = await call("place_order", { confirmation_id: refused.error.match(/cnf_\w+/)[0], confirm_high_value: true });
   assert.equal(order.status, "PLACED");
+});
+
+test("the order page waits exactly until the next status", () => {
+  const order = (status = "PLACED") => ({ status, placed_at: new Date(0).toISOString() });
+  assert.deepEqual([0, 5_000, 10_000, 25_000, 59_000].map((now) => untilNextStage(order(), now, 10)), [10_000, 5_000, 10_000, 15_000, 1_000]);
+  assert.equal(untilNextStage(order(), 60_000, 10), Infinity);
+  assert.equal(untilNextStage(order("CANCELLED"), 5_000, 10), Infinity);
 });
 
 test("order lifecycle", () => {

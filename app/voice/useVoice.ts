@@ -152,6 +152,9 @@ export function createVoice(ui: Ui) {
       recognition.interimResults = false;
       const done = () => { if (id === run) problem ? fail(problem) : deliver(text); };
       recognition.onstart = () => { if (id === run) go("listening"); };
+      // it gives no loudness, only whether it hears something
+      recognition.onsoundstart = () => { if (id === run) ui.setLevel(0.6); };
+      recognition.onsoundend = () => { if (id === run) ui.setLevel(0); };
       recognition.onresult = (event: any) => { text = Array.from(event.results, (r: any) => r[0].transcript).join(" "); };
       recognition.onerror = (event: any) => { problem = RECOGNITION_ERRORS[event.error] ?? MIC_FAILED; };
       recognition.onend = done;

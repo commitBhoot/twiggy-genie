@@ -64,7 +64,7 @@ export function Auth({ start, onBack, onDone }: { start: "login" | "account"; on
   return (
     <div className="auth">
       <section className="auth-story">
-        <p className="wordmark"><Mark />Twiggy Genie</p>
+        <a className="wordmark" href="/"><Mark />Twiggy Genie</a>
         {onBack && <button className="link" onClick={() => { onBack(); refocus(".landing h1"); }}>Back to the home page</button>}
         <h1>Genie finds the food. You approve the order.</h1>
         <p>Ask in your own words. Every dish is checked against your diet, declared allergens and budget, and nothing is ordered until you approve the ticket.</p>

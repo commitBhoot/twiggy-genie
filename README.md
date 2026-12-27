@@ -23,7 +23,7 @@ curl -X POST http://localhost:3000/api/eval/token -H "Content-Type: application/
 ```
 
 `diet`: `veg`, `jain`, `eggetarian`, `nonveg`. `allergens`: `dairy`, `egg`, `gluten`, `peanut`, `shellfish`, `soy`, `tree_nut`.
-`city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. Signed-in users can also create a token under Profile.
+`city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune. Signed-in users can also create a token under Your account, Connect an AI client.
 
 ## MCP server
 
@@ -51,13 +51,14 @@ Claude Desktop (`claude_desktop_config.json`):
 
 ## Web app
 
-Runs in any browser, on a computer or a phone, in light and dark.
+Runs in any browser, on a computer or a phone.
 
 - **Food**: restaurants open now, by cuisine, rating, time, price or search, with their menus
 - **Genie**: chat or voice, with today's picks
 - **Cravings**: filters on the Food page (Spicy, Cheesy, Something new and more) that show dishes to save, hide or add. "For you" opens with today's special: a well rated dish below its usual price
 - **Creator posts**: link your own Instagram reel or YouTube Short to a dish. A reviewer approves it first, a paid one always says "Paid partnership with" the brand, and the creator sees how many people opened it and ordered
-- **Reels** (needs a free YouTube key): five of the most viewed food Shorts of the last 7 days as posters to slide through, on the Food page. Each quotes what the creator wrote and links to the video. Pressing it opens a restaurant of ours that has the dish. Videos made with AI are left out where the creator says so
+- **Search** suggests as you press it: trending dishes and picks for you, then matching dishes and restaurants. Everything offered fits your diet and allergies
+- **Reels** on the Food page: up to five of the most viewed food Shorts of the last 7 days (needs a free YouTube key), then up to five approved creator posts, as posters to slide through. Each quotes what the creator wrote and links to the video. Pressing it opens a restaurant of ours that has the dish. Videos made with AI are left out where the creator says so
 - **Group**: a link friends use to add their own food, checked against their own rules
 
 Nobody is offered a dish that breaks their own diet or allergy rules. They all fill the same ticket, and only its Approve button or a typed yes places the order.
@@ -74,6 +75,8 @@ With `STT_API_KEY` set, recordings go to `gpt-transcribe`; without it the browse
 audio to the browser vendor. Replies are spoken by the browser and are off by default.
 
 ## Deploy (Vercel and Neon)
+
+Every click is in [docs/deploy.md](docs/deploy.md). In short:
 
 1. Create a Neon database and copy its pooled connection string.
 2. Import the repo in Vercel and set `DATABASE_URL`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`. For `gpt-6-luna` also set `LLM_REASONING_EFFORT=none`. The rest of `.env.example` is optional: `ADMIN_EMAILS` for approving creator posts, `YOUTUBE_API_KEY` for trending Shorts.
@@ -93,7 +96,7 @@ node scripts/eval.ts https://your-app.vercel.app 25
 
 ### Results
 
-All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 4 chats at a time, after the last change to Genie:
+All 40 sample intents, run on 26 December 2026 with `gpt-6-luna` against the local dev server, 4 chats at a time. The diet, allergen and price wording rules in `lib/guard.ts` were extended on 27 December; the unit tests cover that, but these 40 were not run again:
 
 | Metric | Value |
 |---|---|

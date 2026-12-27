@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DishGrid, type DishActions } from "./DishCard.tsx";
 import { Icon, Mark } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
@@ -8,11 +8,25 @@ import type { Entry, Step, Suggestions, Turn, User } from "./types.ts";
 
 const bold = (line: string): ReactNode[] => line.split(/\*\*(.+?)\*\*/).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 
+/** The words arrive in lumps, so they are typed out evenly, faster when much is waiting. What had already arrived when this appears is there at once. */
+function useTyped(text: string) {
+  const [count, setCount] = useState(text.length);
+  useEffect(() => {
+    if (count >= text.length) return;
+    const frame = requestAnimationFrame(() => setCount(count + Math.ceil((text.length - count) / 60)));
+    return () => cancelAnimationFrame(frame);
+  }, [count, text]);
+  return text.slice(0, count).replace(/[\uD800-\uDBFF]$/, ""); // never half an emoji
+}
+
 /** Genie writes light markdown: paragraphs, bold and lists. Everything else stays as text. */
-function Reply({ text }: { text: string }) {
+function Reply({ typed, live }: { typed: string; live: boolean }) {
+  // bold that is still being typed is closed already, and stars at the end wait, so they never show
+  const cut = live ? typed.replace(/\*+$/, "") : typed;
+  const shown = cut.split("**").length % 2 ? cut : `${cut}**`;
   return (
-    <div className="reply">
-      {text.split("\n").filter((l) => l.trim()).map((line, i) => {
+    <div className={`reply ${live ? "live" : ""}`}>
+      {shown.split("\n").filter((l) => l.trim()).map((line, i) => {
         const item = line.match(/^\s*(?:[*-]|(\d+)\.)\s+(.*)/);
         return item ? <p className="item" key={i}><span aria-hidden="true">{item[1] ? `${item[1]}.` : "–"}</span><span>{bold(item[2])}</span></p> : <p key={i}>{bold(line)}</p>;
       })}
@@ -20,11 +34,11 @@ function Reply({ text }: { text: string }) {
   );
 }
 
-/** What Genie did. Shown while it works; afterwards folded away, unless a rule stopped something. */
-function Activity({ steps, done }: { steps: Step[]; done: boolean }) {
+/** What Genie did. Shown while it works; folded away once it writes the answer, unless a rule stopped something. */
+function Activity({ steps, done, writing }: { steps: Step[]; done: boolean; writing?: boolean }) {
   return (
-    <details className="activity" key={String(done)} open={!done || steps.some((s) => s.ok === false)}>
-      <summary>{done ? "How Genie checked this" : "Genie is checking"}</summary>
+    <details className="activity" key={String(done || writing)} open={!(done || writing) || steps.some((s) => s.ok === false)}>
+      <summary>{done || writing ? "How Genie checked this" : "Genie is checking"}</summary>
       <ol>
         {steps.map((s, i) => (
           <li key={i} className={s.ok === undefined ? "" : s.ok ? "ok" : "stopped"}>
@@ -41,7 +55,11 @@ function Activity({ steps, done }: { steps: Step[]; done: boolean }) {
   );
 }
 
-function TurnView({ turn, actions, retry }: { turn: Turn; actions: DishActions; retry: (text: string) => void }) {
+function TurnView({ turn, latest, actions, retry }: { turn: Turn; latest: boolean; actions: DishActions; retry: (text: string) => void }) {
+  const soFar = useTyped(turn.reply);
+  // an older answer is finished at once, or it would push the new question down
+  const typed = latest ? soFar : turn.reply;
+  const typing = typed.length < turn.reply.length;
   // the dishes the answer talks about come first
   const named = (d: { name: string }) => Number(turn.reply.includes(plain(d.name)));
   const dishes = foundDishes(turn.steps).sort((a, b) => named(b) - named(a));
@@ -51,15 +69,15 @@ function TurnView({ turn, actions, retry }: { turn: Turn; actions: DishActions; 
       <div className="answer">
         <span className="genie-face"><Mark /></span>
         <div>
-          {turn.reply && <><span className="sr-only">Genie:</span><Reply text={turn.reply} /></>}
-          {!turn.done && !turn.reply && <p className="working">{turn.steps.length ? "Looking for food that fits your rules" : "Reading your request"}</p>}
+          {turn.steps.length > 0 && <Activity steps={turn.steps} done={turn.done} writing={turn.writing} />}
+          {turn.reply && <><span className="sr-only">Genie:</span><Reply typed={typed} live={typing || !!turn.writing} /></>}
+          {!turn.done && !turn.writing && <p className="working">{!turn.steps.length ? "Reading your request" : turn.steps.some((s) => s.ok === undefined) ? "Checking" : "Thinking"}<span aria-hidden="true"><i /><i /><i /></span></p>}
           {turn.error && (
             <p className="error"><Icon name="alert" />{turn.error}<button className="link" onClick={() => retry(turn.user)}>Try again</button></p>
           )}
-          {turn.steps.length > 0 && <Activity steps={turn.steps} done={turn.done} />}
         </div>
       </div>
-      {dishes.length > 0 && <DishGrid dishes={dishes} {...actions} />}
+      {turn.done && !typing && dishes.length > 0 && <DishGrid dishes={dishes} {...actions} />}
     </article>
   );
 }
@@ -117,12 +135,12 @@ export function Chat({ entries, user, suggestions, actions, send, ask }: {
   ask: ReactNode;
 }) {
   const log = useRef<HTMLDivElement>(null);
-  const last = entries.at(-1);
+  const last = entries.findLast((e) => e.kind === "turn");
   // order updates alone are not a conversation, so the picks stay
-  const talking = entries.some((e) => e.kind === "turn");
+  const talking = !!last;
 
-  // what was said last goes to the top of the screen, so the answer is read from its start
-  useLayoutEffect(() => { if (talking) log.current!.querySelector(".log-inner > :last-child")!.scrollIntoView({ block: "start" }); }, [last?.id, talking]);
+  // what was said last goes to the top of the screen, so the answer is read from its start. Order updates do not move it
+  useLayoutEffect(() => { if (talking) log.current!.querySelector(".log-inner > article:last-of-type")!.scrollIntoView({ block: "start" }); }, [last?.id, talking]);
 
   return (
     <div className="log" ref={log}>
@@ -130,7 +148,7 @@ export function Chat({ entries, user, suggestions, actions, send, ask }: {
         {talking && <h2 className="sr-only">Conversation</h2>}
         {entries.map((e) => e.kind === "note"
           ? <p className="note" key={e.id}>{e.text}</p>
-          : <TurnView key={e.id} turn={e} actions={actions} retry={send} />)}
+          : <TurnView key={e.id} turn={e} latest={e === last} actions={actions} retry={send} />)}
         {!talking && <Welcome user={user} suggestions={suggestions} actions={actions} send={send} ask={ask} />}
       </div>
     </div>

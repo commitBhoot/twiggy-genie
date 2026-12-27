@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, request } from "./api.ts";
+import { api, ApiError, request } from "./api.ts";
 import { turnsFrom } from "./logic.ts";
 import type { Entry, Turn } from "./types.ts";
 
@@ -43,10 +43,10 @@ export function useChat() {
       if (event.type === "delta") {
         reply += event.text;
         const text = reply;
-        change(() => ({ reply: text }));
+        change(() => ({ reply: text, writing: true }));
       } else if (event.type === "tool") {
         if (reply && !reply.endsWith("\n")) reply += "\n\n";
-        change((t) => ({ steps: [...t.steps, { name: event.name, args: event.args ?? {} }] }));
+        change((t) => ({ writing: false, steps: [...t.steps, { name: event.name, args: event.args ?? {} }] }));
       } else if (event.type === "tool_result") {
         const { name, ok, result, data } = event;
         change((t) => {
@@ -74,9 +74,9 @@ export function useChat() {
       }
       if (!finished && !error) error = "Genie stopped before finishing.";
     } catch (e) {
-      error = (e as Error).message;
+      error = e instanceof ApiError ? e.message : "The connection was lost. Check it and try again.";
     }
-    change(() => ({ error, done: true }));
+    change(() => ({ error, done: true, writing: false }));
     setBusy(false);
     onDone(reply, error);
   }

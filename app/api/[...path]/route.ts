@@ -6,6 +6,7 @@ import { audited, metrics } from "../../../lib/audit.ts";
 import * as auth from "../../../lib/auth.ts";
 import * as shop from "../../../lib/commerce.ts";
 import * as creators from "../../../lib/creators.ts";
+import { stricter } from "../../../lib/guard.ts";
 import * as group from "../../../lib/group.ts";
 import { refreshShorts } from "../../../lib/shorts.ts";
 import * as taste from "../../../lib/taste.ts";
@@ -17,6 +18,11 @@ export const maxDuration = 60;
 
 const credentials = z.object({ email: z.string().trim().email().max(200), password: z.string().min(8).max(200) });
 
+const number = z.coerce.number().optional();
+const searchFilters = z.object({
+  query: z.string().optional(), cuisine: z.string().optional(), veg_only: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
+  max_price: number, min_rating: number, max_eta_minutes: number, min_spice: number, max_spice: number, limit: z.coerce.number().int().min(1).max(20).optional(),
+});
 const session = (token: string, maxAge = 30 * 86400) =>
   `${auth.COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 
@@ -67,9 +73,14 @@ async function route(request: Request, path: string[]): Promise<Response> {
   }
 
   const token = auth.readToken(request);
-  const user = await auth.userByToken(token);
+  const user = { ...(await auth.userByToken(token)) };
   const logged = <T>(action: string, run: () => Promise<T>) => audited(user.id, action, run);
-  const extra = async () => (await loadChat(user.id)).avoid;
+  /** What was said in the chat counts on every screen: the stricter diet from here on, and the allergies returned. */
+  const extra = async () => {
+    const said = await loadChat(user.id);
+    user.diet = stricter(user.diet, said.diet);
+    return said.avoid;
+  };
 
   if (is("POST", "auth/logout")) {
     await auth.revokeToken(token!);
@@ -86,13 +97,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
   if (is("POST", "me/token")) return Response.json({ token: await auth.createToken(user.id) });
 
   if (is("GET", "restaurants")) {
-    const p = url.searchParams;
-    const number = z.coerce.number().optional();
-    const filters = z.object({
-      query: z.string().optional(), cuisine: z.string().optional(), veg_only: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
-      max_price: number, min_rating: number, max_eta_minutes: number, min_spice: number, max_spice: number, limit: z.coerce.number().int().min(1).max(20).optional(),
-    }).parse(Object.fromEntries(p));
-    return Response.json(await shop.search(user, filters, await extra()));
+    return Response.json(await shop.search(user, searchFilters.parse(Object.fromEntries(url.searchParams)), await extra()));
   }
   if (is("GET", "recommendations")) {
     const { craving } = z.object({ craving: z.enum(taste.CRAVINGS).optional() }).parse(Object.fromEntries(url.searchParams));
@@ -101,7 +106,8 @@ async function route(request: Request, path: string[]): Promise<Response> {
   if (is("GET", "crave")) {
     after(refreshShorts);
     const { craving, saved, reels } = z.object({ craving: z.enum(taste.CRAVINGS).optional(), saved: z.literal("true").optional(), reels: z.literal("true").optional() }).parse(Object.fromEntries(url.searchParams));
-    return Response.json(await taste.crave(user, { craving, saved: !!saved, reels: !!reels }, await extra()));
+    const filters = searchFilters.omit({ limit: true }).parse(Object.fromEntries(url.searchParams));
+    return Response.json(await taste.crave(user, { craving, saved: !!saved, reels: !!reels, filters: Object.keys(filters).length ? filters : undefined }, await extra()));
   }
   if (is("POST", "crave/vote")) {
     const { dish_id, liked } = z.object({ dish_id: z.string(), liked: z.boolean().nullable() }).parse(await body());
@@ -163,18 +169,19 @@ async function route(request: Request, path: string[]): Promise<Response> {
   }
   if (is("GET", "orders")) return Response.json(await shop.listOrders(user));
   if (is("GET", "orders/stream")) {
-    // closes after ~50s so serverless hosts do not kill it mid-write; EventSource reconnects by itself
+    // closes after 40 to 50 s so serverless hosts do not kill it mid-write; EventSource reconnects by itself
     return sse(async (send, signal) => {
       let last = "";
-      for (let i = 0; i < 25 && !signal.aborted; i++) {
+      const end = Date.now() + 50_000;
+      while (!signal.aborted) {
         const orders = await shop.listOrders(user, 3);
         const now = JSON.stringify(orders);
         if (now !== last) send(orders);
         last = now;
-        // poll slowly when nothing is on the way, so an idle tab does not keep the database busy
-        const active = orders.some((o) => o.status !== "DELIVERED" && o.status !== "CANCELLED");
-        await new Promise((resolve) => setTimeout(resolve, active ? 2000 : 10000));
-        if (!active && i >= 4) break;
+        // looks again when a status is due to change, and every 10 s for what another tab or assistant did
+        const wait = Math.min(10_000, ...orders.map((o) => shop.untilNextStage(o) + 50));
+        if (Date.now() + wait > end) break;
+        await new Promise((resolve) => setTimeout(resolve, wait));
       }
     }, request);
   }

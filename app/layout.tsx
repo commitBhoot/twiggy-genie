@@ -7,7 +7,7 @@ const sans = Instrument_Sans({ subsets: ["latin", "latin-ext"], axes: ["wdth"], 
 // both from Indian Type Foundry: a poster serif for headings, and a narrow signboard face for restaurants and dishes
 const display = Rozha_One({ subsets: ["latin", "latin-ext"], weight: "400", variable: "--font-display" });
 const name = Khand({ subsets: ["latin", "latin-ext"], weight: ["600", "700"], variable: "--font-name" });
-const mono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["400", "500"], variable: "--font-mono" });
+const mono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["500", "600"], variable: "--font-mono" });
 
 export const metadata = {
   title: "Twiggy Genie", description: "Ask for food in your own words, check the ticket, and approve it before anything is ordered",

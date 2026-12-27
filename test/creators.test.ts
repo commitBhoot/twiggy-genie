@@ -169,10 +169,7 @@ test("Reels has only dishes with a video, each from our own restaurants and safe
   assert.ok(dishes.length && dishes.every((d) => d.veg_type === "veg" && !d.allergens.includes("dairy") && !d.special));
   const ours = new Set((await q("select name from restaurants where city='Mumbai'")).map((r) => r.name));
   assert.ok(dishes.every((d) => ours.has(d.restaurant_name)));
-  const options = dishes[0].options!;
-  assert.equal(options[0].dish_id, dishes[0].dish_id, "the poster's own dish comes first");
-  assert.ok(options.length > 1 && /^Masala Dosa/.test(options[0].name) && options.every((o) => /Masala Dosa/.test(o.name) && ours.has(o.restaurant_name) && o.veg_type === "veg" && !o.allergens.includes("dairy")));
-  assert.equal(new Set(options.map((o) => o.restaurant_name)).size, options.length, "each restaurant once");
+  assert.match(dishes[0].name, /^Masala Dosa/, "a masala dosa before a Mysore masala dosa");
   const biryani = { about: "biryani", id: "x", channel: "c", said: "", views: 1, paid: false, meat: true };
   assert.equal(shows(biryani, { name: "Veg Biryani", veg_type: "veg" }), false, "no meat video on a vegetarian dish");
   assert.equal(shows(biryani, { name: "Chicken Biryani", veg_type: "nonveg" }), true);

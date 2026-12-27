@@ -5,12 +5,12 @@ import { audit, audited } from "./audit.ts";
 import { listOrders, recordFirstApproval } from "./commerce.ts";
 import { q } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { HIGH_VALUE, isYes, statedAllergens, statedCap, statedEta } from "./guard.ts";
+import { HIGH_VALUE, isYes, statedAllergens, statedCap, statedDiet, statedEta, stricter } from "./guard.ts";
 import { buildServer } from "./mcp.ts";
 
 type Message = { role: string; content: string | null; tool_calls?: any[]; tool_call_id?: string };
 export type Pending = { id: string; total: number; turn: number; yes: number; second?: string };
-export type ChatState = { messages: Message[]; turn: number; pending: Pending | null; avoid: string[]; cap?: number | null; eta?: number | null };
+export type ChatState = { messages: Message[]; turn: number; pending: Pending | null; avoid: string[]; diet?: User["diet"]; cap?: number | null; eta?: number | null };
 export type Emit = (event: Record<string, unknown>) => void;
 
 const newState = (): ChatState => ({ messages: [], turn: 0, pending: null, avoid: [] });
@@ -28,6 +28,7 @@ export function orderGate(state: ChatState, confirmationId: unknown): string | n
 export function onUserMessage(state: ChatState, text: string, via?: "voice") {
   state.turn += 1;
   state.avoid = [...new Set([...state.avoid, ...statedAllergens(text)])];
+  state.diet = stricter(state.diet ?? "nonveg", statedDiet(text));
   state.cap = statedCap(text) ?? state.cap;
   state.eta = statedEta(text) ?? state.eta;
   // a yes repeated because Genie's reply failed answers no new question, so it must not count twice
@@ -56,6 +57,7 @@ Ordering:
 - Call place_order only after the user answers yes in a new message. Above ₹${HIGH_VALUE} ask a second time.
 - Say in one line why a recommendation fits, using the reasons the tools return. For "why not this dish?" or an unavailable dish, use get_dish_details and offer its alternatives.
 - Ingredient lists are not available, only declared allergens. Say "no peanut declared", never "peanut free".
+- Restaurants declare only dairy, egg, gluten, peanut, shellfish, soy and tree nut. For an allergy to anything else (sesame, fish), say first that it cannot be checked.
 - When the dish they named is not available, add nothing. Say so, name the closest one or two dishes with prices, and ask which they want.
 - If the user says not to order yet, change the cart and stop there.${via === "voice" ? "\n- This message was spoken and may be misheard. Repeat back any allergy, quantity or price you acted on. A spoken yes cannot place an order: ask them to press Approve on the ticket or type yes." : ""}
 - If nothing safe matches, say why and offer the closest safe alternative. Never claim a dish is safe unless a tool returned it.
@@ -160,6 +162,7 @@ async function reply(user: User, text: string, emit: Emit, via?: "voice") {
   const started = Date.now();
   const state = await loadChat(user.id);
   onUserMessage(state, text, via);
+  user = { ...user, diet: stricter(user.diet, state.diet) };
   if (state.pending?.yes && !state.pending.second && state.pending.total > HIGH_VALUE) state.pending.second = await recordFirstApproval(user, state.pending.id);
   // saved before calling the model, so a stated allergy survives a failed turn
   await saveChat(user.id, state);
@@ -211,11 +214,11 @@ async function reply(user: User, text: string, emit: Emit, via?: "voice") {
           if (name === "place_order") args = { confirmation_id: state.pending!.second ?? state.pending!.id, confirm_high_value: state.pending!.total > HIGH_VALUE };
           if (name === "preview_order") {
             state.pending = null;
-            const stricter = (...limits: unknown[]) => {
+            const lowest = (...limits: unknown[]) => {
               const given = limits.filter((l): l is number => typeof l === "number" && l >= 1);
               return given.length ? Math.min(...given) : undefined;
             };
-            args = { max_total: stricter(state.cap, args.max_total), max_eta_minutes: stricter(state.eta, args.max_eta_minutes) };
+            args = { max_total: lowest(state.cap, args.max_total), max_eta_minutes: lowest(state.eta, args.max_eta_minutes), exclude_allergens: args.exclude_allergens };
           }
           const response: any = await client.callTool({ name, arguments: args });
           ok = !response.isError;
