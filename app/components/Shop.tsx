@@ -69,6 +69,9 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const nothing = !ticket.cart?.items.length && !ticket.railOrders.length;
   useEffect(() => { if (nothing && panel === "ticket") closePanel(); }, [nothing, panel]);
 
+  // "nothing was ordered" from a try before must not stand beside the placed order
+  useEffect(() => { if (ticket.served) setToast(null); }, [ticket.served]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), toast.error ? 10_000 : 5000); // on a phone it covers what is under it
@@ -124,11 +127,23 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     showTab(next);
   }
 
+  // an open restaurant is one step in the browser's history, so Back closes it and does not leave the site
+  function visit(next: Place | null) {
+    if (next && !place) history.pushState({ restaurant: true }, "");
+    if (!next && history.state?.restaurant) history.back(); // popstate below closes it
+    else setPlace(next);
+  }
+  useEffect(() => {
+    const onBack = () => setPlace(null);
+    addEventListener("popstate", onBack);
+    return () => removeEventListener("popstate", onBack);
+  }, []);
+
   /** The start: the Food page from the top, without a search or filters. */
   const [visits, setVisits] = useState(0);
   function home() {
     setPanel(null);
-    setPlace(null);
+    visit(null);
     setTab("food");
     setVisits(visits + 1);
   }
@@ -177,7 +192,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
               {talking && composer}
             </>
           )}
-          {tab === "food" && <Food key={visits} {...dishActions} user={user} picks={suggestions?.picks ?? []} place={place} visit={setPlace} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
+          {tab === "food" && <Food key={visits} {...dishActions} user={user} picks={suggestions?.picks ?? []} place={place} visit={visit} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
           {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} onFood={() => { setTab("food"); refocus(".tabs [aria-current]"); }} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>

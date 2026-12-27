@@ -501,7 +501,7 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 14
 .route .on { stroke: var(--accent); }
 .route circle.on { fill: var(--accent); }
 .route .here { fill: var(--accent); stroke: var(--card); stroke-width: 3; }
-.stops { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 13px; line-height: 16px; color: var(--muted); text-align: center; }
+.stops { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: 13px; line-height: 16px; color: var(--muted); text-align: center; }
 .stops [aria-current] { color: var(--ink); font-weight: 700; }
 
 /* Over the page */
@@ -531,6 +531,9 @@ dialog::backdrop, .scrim { background: rgb(42 26 18 / 0.5); }
 .alternatives .plate { width: 56px; border-radius: 50%; aspect-ratio: 1; object-fit: cover; }
 .alternatives .btn { min-height: 40px; }
 @media (max-width: 360px) {
+  .food-search input:not(:placeholder-shown) { padding-right: 20px; }
+  .food-search .btn { position: static; width: 100%; margin-top: 8px; }
+  .stops { font-size: 10px; line-height: 14px; }
   .alternatives li:has(.plate) { grid-template-columns: 48px minmax(0, 1fr) auto; }
   .alternatives li:has(.plate) .num { grid-area: 2 / 2; }
   .alternatives li:has(.plate) .btn { grid-area: 1 / 3 / 3; }
@@ -546,7 +549,7 @@ dialog::backdrop, .scrim { background: rgb(42 26 18 / 0.5); }
 .toast.bad { border-color: var(--bad); }
 .toast.bad > .icon { color: var(--bad); }
 .served { position: fixed; z-index: 40; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: var(--approve); color: #fff; text-align: center; cursor: pointer; }
-.served-dish { position: relative; width: min(280px, 72vw); margin-bottom: 24px; }
+.served-dish { position: relative; width: min(280px, 72vw, 45vh); margin-bottom: 24px; }
 .served-plate .plate { border-radius: 50%; aspect-ratio: 1; object-fit: cover; }
 .served .cover { position: absolute; left: -4%; bottom: 20%; width: 108%; }
 .rays { position: absolute; left: 25%; bottom: 100%; width: 50%; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; }

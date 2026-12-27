@@ -27,7 +27,7 @@ export const SampleTicket = () => (
   </figure>
 );
 
-export function Auth({ start, onBack, onDone }: { start: "login" | "account"; onBack?: () => void; onDone: () => void }) {
+export function Auth({ start, invite, onBack, onDone }: { invite?: string; start: "login" | "account"; onBack?: () => void; onDone: () => void }) {
   const [mode, setMode] = useState<"login" | "account" | "food">(start);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,6 +74,7 @@ export function Auth({ start, onBack, onDone }: { start: "login" | "account"; on
         <form onSubmit={submit}>
           {mode !== "login" && <p className="hint">Step {mode === "account" ? 1 : 2} of 2</p>}
           <h2 ref={heading} tabIndex={-1}>{title}</h2>
+          {invite && mode !== "food" && <p>{invite}</p>}
           {/* both steps stay mounted so going back keeps what was typed */}
           <div className="fields" hidden={mode === "food"}>
             <label>Email<input name="email" type="email" required maxLength={200} autoComplete="email" /></label>

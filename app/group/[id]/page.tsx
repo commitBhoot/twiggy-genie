@@ -7,8 +7,8 @@ import { Mark } from "../../components/icons.tsx";
 export default function Page() {
   const { id } = useParams<{ id: string }>();
   return (
-    <Gate>{() => (
-      <main className="friend">
+    <Gate invite="A friend invited you to a group order. Create an account or log in to add your food.">{(user) => (
+      <main className="friend" key={user.email}>
         <a className="wordmark" href="/"><Mark />Twiggy Genie</a>
         <FriendGroup id={id} />
       </main>

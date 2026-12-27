@@ -7,7 +7,7 @@ const ALLERGENS = ["dairy", "egg", "gluten", "peanut", "shellfish", "soy", "tree
 export function PersonFields({ user }: { user?: User }) {
   return (
     <>
-      <label>Name<input name="name" defaultValue={user?.name} required maxLength={80} autoComplete="name" /></label>
+      <label>Name<input name="name" defaultValue={user?.name} required pattern=".*\S.*" title="Enter your name" maxLength={80} autoComplete="name" /></label>
       <label>City<select name="city" defaultValue={user?.city}>{CITIES.map((c) => <option key={c}>{c}</option>)}</select></label>
       <label>
         Delivery address

@@ -144,6 +144,7 @@ export function useTicket({ tell, fail, announce, note, ask }: Tell) {
     } catch (e) {
       fail(e);
       refresh();
+      api<Order[]>("orders").then(showOrders).catch(() => {}); // it may have been ordered from another tab
     }
   }
 
