@@ -12,7 +12,7 @@ const STEPS = [
   ["Approve", "You get one ticket with everything on it. Nothing is ordered until you approve, and above ₹2,000 you are asked twice."],
 ];
 const MORE = [
-  ["heart", "Trending reels", "Five of this week’s most viewed food Shorts, each with restaurants in your city that have the dish."],
+  ["heart", "From reel to meal", "Five of this week’s most viewed food Shorts, each with restaurants in your city that have the dish."],
   ["user", "One order, many friends", "Send a link. Everyone adds their own food, and each dish is checked against the rules of the person eating it."],
   ["plug", "Your own AI assistant", "Connect any assistant that supports MCP. It gets the same checks, and you keep the last word."],
 ] as const;

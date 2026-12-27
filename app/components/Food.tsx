@@ -123,7 +123,8 @@ export function Food({ user, picks, place, visit, fail, less, askGenie, onAddres
         <div className="food-table" aria-hidden="true"><Plate name="Pav Bhaji" large /><Plate name="Veg Hakka Noodles" large /></div>
         <div>
           <button className="location" aria-label={`Delivering to ${address}. Change address`} onClick={onAddress}><Icon name="pin" /><span>{address}</span><Icon name="left" /></button>
-          <h2>Order food</h2>
+          <h2>“I’ll have what she’s having”</h2>
+          <p className="film">When Harry Met Sally, 1989</p>
         </div>
         <SearchBox id="food-search" text={text} setText={setText} hits={hitsFor(query, answered === search, found ?? [], reels, picks)} visit={(id) => go({ id }, "food-search")}>
           {query && <button type="button" className="btn" onClick={() => askGenie(query)}>Ask Genie</button>}
@@ -137,7 +138,7 @@ export function Food({ user, picks, place, visit, fail, less, askGenie, onAddres
       </ul>
       {!query && !cuisine && !on.length && !craving && reels.length > 0 && (
         <div className="food-reels">
-          <h3>Trending reels</h3>
+          <h3>From reel to meal</h3>
           <Reels dishes={reels} user={user} seen={seen} visit={go} />
         </div>
       )}

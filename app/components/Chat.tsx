@@ -117,8 +117,11 @@ function Welcome({ user, suggestions, actions, send, ask }: {
     <section className="welcome">
       <div className="ask-hero turmeric">
         <div className="food-table" aria-hidden="true"><Plate name="Veg Dum Biryani" large /><Plate name="Mysore Masala Dosa" large /></div>
-        <h2>Tell Genie what you feel like eating</h2>
-        <p>It checks the price, your diet and your allergies on every dish. You approve the order.</p>
+        <div>
+          <h2>“Please, sir, I want some more”</h2>
+          <p className="film">Oliver!, 1968</p>
+        </div>
+        <p>Tell Genie what you feel like eating. It checks the price, your diet and your allergies on every dish. You approve the order.</p>
         {ask}
         <ul className="prompts" aria-label="Examples">{PROMPTS.map((p) => <li key={p}><button className="btn" onClick={() => send(p)}>{p}</button></li>)}</ul>
       </div>

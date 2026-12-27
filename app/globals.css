@@ -152,7 +152,6 @@ input[type="checkbox"], input[type="radio"] { flex: none; width: 18px; height: 1
 /* Genie's own panel: a turmeric matchbox with the box to write in */
 .ask-hero { position: relative; display: grid; gap: 16px; align-content: center; min-height: 400px; padding: 40px 420px 32px 48px; overflow: hidden; border-radius: 32px; background-image: repeating-conic-gradient(from 4deg at 84% 50%, #f7dc6b 0 8deg, transparent 8deg 16deg); --muted: #4a3410; --focus: var(--ink); }
 .ask-hero > :not(.food-table) { position: relative; }
-.ask-hero h2 { font: 400 52px/56px var(--display); letter-spacing: -0.01em; text-wrap: balance; }
 .ask-hero > p { font-size: 17px; line-height: 26px; }
 .ask-hero .food-table .plate { right: -56px; top: 32px; width: 392px; }
 .ask-hero .food-table .plate + .plate { right: 264px; top: auto; bottom: -56px; width: 184px; }
@@ -307,7 +306,9 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 14
 .food { display: grid; grid-template-columns: var(--side) minmax(0, 1fr) var(--side); grid-auto-rows: max-content; row-gap: 24px; align-content: start; flex: 1; min-height: 0; padding: 24px 0 40px; overflow-y: auto; }
 .food > * { grid-column: 2; min-width: 0; }
 .food-hero { position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: center; min-height: 320px; padding: 40px 480px 40px 48px; border-radius: 32px; background: var(--panel); color: var(--on-accent); --focus: #fff; }
-.food-hero h2 { font: 400 60px/66px var(--display); letter-spacing: -0.01em; }
+/* both headings are film quotes: the opening mark hangs to the left of the lines */
+.food-hero h2, .ask-hero h2 { max-width: 15em; font: 400 52px/56px var(--display); letter-spacing: -0.01em; text-indent: -0.42em; padding-left: 0.42em; text-wrap: balance; }
+.film { margin-top: 8px; font-size: 14px; line-height: 20px; }
 .location { display: flex; gap: 8px; align-items: center; max-width: 100%; min-height: 44px; margin-bottom: 16px; padding: 0 16px 0 12px; border: 0; border-radius: 22px; background: rgb(255 255 255 / 0.14); color: inherit; font: 500 16px/22px var(--sans); }
 .location:hover { background: rgb(255 255 255 / 0.24); }
 .location span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -661,7 +662,7 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 96px; }
   .log-inner, .log-inner:has(.welcome) { padding: 20px 16px 16px; }
   .food h3[role="status"] { text-wrap: balance; }
   .ask-hero { min-height: 0; padding: 20px 20px 16px; border-radius: 24px; background-image: repeating-conic-gradient(from 4deg at 92% 8%, #f7dc6b 0 8deg, transparent 8deg 16deg); }
-  .ask-hero h2 { max-width: 230px; font-size: 32px; line-height: 36px; }
+  .ask-hero h2 { max-width: 230px; font-size: 30px; line-height: 34px; }
   .ask-hero > p { font-size: 15px; line-height: 22px; }
   .ask-hero .food-table .plate { right: -72px; top: -48px; width: 176px; border-width: 6px; }
   .ask-hero .food-table .plate + .plate { display: none; }
@@ -689,7 +690,7 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 96px; }
   .group-start .food-table .plate + .plate { top: 40%; }
   .food-hero { gap: 16px; min-height: 0; padding: 24px 16px 16px; border-radius: 24px; }
   .food-hero > div { padding-right: 104px; }
-  .food-hero h2 { font-size: 36px; line-height: 38px; }
+  .food-hero h2 { font-size: min(32px, 7vw); line-height: 1.14; }
   .food-hero .food-table .plate { top: -24px; right: -36px; bottom: auto; width: 152px; border-width: 5px; }
   .cuisines { margin: 0 -16px; padding: 0 16px; }
   .cuisines li { flex-basis: 88px; }
@@ -698,7 +699,6 @@ html:has(.landing) { scroll-behavior: smooth; scroll-padding-top: 96px; }
   .food h3[role="status"], .food-reels > h3 { font-size: 24px; line-height: 28px; }
   .places-head { margin-top: 8px; }
   .places { gap: 24px; }
-  .food h2 { font-size: 32px; line-height: 36px; }
   .food .place-title { font-size: 48px; line-height: 46px; }
   .food .chips { margin: 0 -16px; padding: 0 16px; }
   .tabs { gap: 0; }
