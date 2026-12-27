@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     let sent: unknown;
     try { sent = JSON.parse(text); } catch { /* the transport answers this */ }
     // every message in a batch counts, or one request could hold thousands of calls
-    for (const _ of Array.isArray(sent) ? sent : [sent]) rateLimit(`mcp:${user.id}`, 300);
+    for (const _ of Array.isArray(sent) ? sent : [sent]) rateLimit(`mcp:${user.id}`, 1200);
   } catch (error) {
     const status = (error as { status?: number }).status ?? 500;
     if (status === 500) console.error(error);

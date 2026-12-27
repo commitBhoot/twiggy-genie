@@ -70,7 +70,7 @@ async function route(request: Request, path: string[]): Promise<Response> {
   }
   // open by design: the brief's automated tests use it to create throwaway users
   if (is("POST", "eval/token")) {
-    rateLimit(`eval:${address(request)}`, 120);
+    rateLimit(`eval:${address(request)}`, 600);
     const id = await auth.createUser(`eval-${randomBytes(8).toString("hex")}@eval.invalid`, null, await body());
     return Response.json({ token: await auth.createToken(id) });
   }

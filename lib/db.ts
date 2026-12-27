@@ -63,7 +63,15 @@ async function connect(): Promise<Query> {
     // one stuck query must not hold a connection, or everyone waiting for it, forever. Timed here, as Neon's pooler refuses statement_timeout
     const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 10_000, query_timeout: 10_000 });
     pool.on("error", (error) => console.error("idle database connection dropped", error));
-    q = async (sql, params) => (await pool.query(sql, params)).rows;
+    // a frozen server does not notice that the database hung up, so after a quiet spell idle connections are tried first and dead ones dropped
+    let used = Date.now();
+    let checked: Promise<unknown> = Promise.resolve();
+    q = async (sql, params) => {
+      if (Date.now() - used > 5000) checked = Promise.allSettled(Array.from({ length: pool.idleCount }, () => pool.query("select 1")));
+      used = Date.now();
+      await checked;
+      return (await pool.query(sql, params)).rows;
+    };
   } else {
     if (process.env.VERCEL) throw new Error("DATABASE_URL is not set"); // its disk cannot be written to
     const { PGlite } = await import("@electric-sql/pglite");
