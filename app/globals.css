@@ -251,6 +251,19 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .reel-options { max-width: 640px; margin: 0 auto; padding: 8px 24px 32px; }
 @media (max-width: 767px) { .reel-options { padding: 8px 16px 24px; } }
 .crave-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 12px; }
+/* on the Food page: part of the page, with the restaurants beside the poster where there is room */
+.food-reels { container-type: inline-size; min-width: 0; }
+.food-reels > h3 { font-size: 18px; line-height: 24px; font-weight: 500; }
+.food-reels .reels { overflow: visible; }
+.food-reels .poster { height: 400px; }
+.food-reels .reel-options { padding: 8px 0 0; }
+.food-reels .reel-options h2 { font: 500 18px/24px var(--sans); letter-spacing: 0; }
+@container (min-width: 680px) {
+  .food-reels .reels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .food-reels .slider { --wide: min(38cqw, 320px); }
+  .food-reels .slider-steps { grid-column: 1; }
+  .food-reels .reel-options { grid-area: 1 / 2 / span 2; width: 100%; margin: 0; padding-top: 16px; }
+}
 .poster .diet, .poster .diet svg { color: inherit; }
 .poster .crave-actions { width: min(100%, 460px); }
 .poster .crave-actions .btn:not(.crave-add) { border: 2px solid; background: var(--field); }

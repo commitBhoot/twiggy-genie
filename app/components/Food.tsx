@@ -5,7 +5,8 @@ import { Icon } from "./icons.tsx";
 import { rupees } from "./logic.ts";
 import { MenuRow } from "./MenuRow.tsx";
 import { fieldOf, Plate } from "./Plate.tsx";
-import type { Dish, Restaurant, SearchResults, User } from "./types.ts";
+import { Reels } from "./Reels.tsx";
+import type { CraveDish, Dish, Restaurant, SearchResults, User } from "./types.ts";
 
 /** Each cuisine the dataset has, with a dish to stand for it. */
 const CUISINES = {
@@ -29,6 +30,7 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
+  const [reels, setReels] = useState<CraveDish[]>([]);
   const cameFrom = useRef<string | null>(null);
   const query = text.trim();
   const search = [EVERYTHING, query && `query=${encodeURIComponent(query)}`, cuisine && `cuisine=${encodeURIComponent(cuisine)}`, ...on.map((f) => FILTERS[f])].filter(Boolean).join("&");
@@ -47,6 +49,13 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
     return () => { current = false; clearTimeout(timer); };
   }, [search, user, tries]); // fail only sets state
 
+  // an extra: without it the page is still complete, so a failure is not worth an error
+  useEffect(() => {
+    let current = true;
+    api<{ dishes: CraveDish[] }>("crave?reels=true").then(({ dishes }) => { if (current) setReels(dishes.filter((d) => d.trend)); }, () => { if (current) setReels([]); });
+    return () => { current = false; };
+  }, [user]);
+
   // coming back from a menu, the keyboard returns to the restaurant it left from
   useEffect(() => { if (!restaurantId && cameFrom.current) document.getElementById(cameFrom.current)?.focus(); }, [restaurantId]);
 
@@ -62,6 +71,12 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
         <input type="search" aria-label="Search dishes and restaurants" placeholder="Search dishes or restaurants" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
         {query && <button type="button" className="btn" onClick={() => askGenie(query)}>Ask Genie</button>}
       </form>
+      {!query && reels.length > 0 && (
+        <div className="food-reels">
+          <h3>Trending reels</h3>
+          <Reels dishes={reels} most={3} user={user} seen={() => {}} less={less} {...actions} />
+        </div>
+      )}
       <ul className="cuisines" aria-label="Cuisines">
         {Object.entries(CUISINES).filter(([c]) => served.includes(c)).map(([c, dish]) => (
           <li key={c}><button aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? "" : c)}><Plate name={dish} />{c}</button></li>

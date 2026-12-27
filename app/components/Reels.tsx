@@ -23,7 +23,7 @@ export function Source({ dish, seen }: { dish: CraveDish; seen: Seen }) {
 const plain = (name: string) => name.replace(/ \(.*\)$/, "");
 
 /** Posters to slide through, and under them where to order the dish on the one in front. */
-export function Reels({ dishes, user, seen, add, less, open, inCart }: DishActions & { dishes: CraveDish[]; user: User; seen: Seen; less: (dish: Dish) => void }) {
+export function Reels({ dishes, most, user, seen, add, less, open, inCart }: DishActions & { dishes: CraveDish[]; most?: number; user: User; seen: Seen; less: (dish: Dish) => void }) {
   const slider = useRef<HTMLUListElement>(null);
   const [front, setFront] = useState(0);
   const current = dishes[front] ?? dishes[0];
@@ -67,7 +67,7 @@ export function Reels({ dishes, user, seen, add, less, open, inCart }: DishActio
       <section className="reel-options">
         <h2 aria-live="polite">Pick your {plain(current.name)}</h2>
         <ul className="group-menu">
-          {(current.options ?? []).map((o) => (
+          {(current.options ?? []).slice(0, most).map((o) => (
             <MenuRow key={o.dish_id} dish={o} from={o.restaurant_name} count={inCart(o.dish_id)} open={() => open(o.dish_id)}
               change={(by) => { if (by < 0) return less(o); if (o.dish_id === current.dish_id) seen(current, "add"); add(o); }} />
           ))}
