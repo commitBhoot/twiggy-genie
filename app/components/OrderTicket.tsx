@@ -29,7 +29,7 @@ function Route({ status }: { status: OrderStatus }) {
 
 export function OrderTicket({ order, cancel, putAway }: { order: Order; cancel: (o: Order) => void; putAway: (o: Order) => void }) {
   const cancelled = order.status === "CANCELLED";
-  const time = new Date(order.placed_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  const time = new Date(order.placed_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
   return (
     <div className="ticket-shadow">
       <article className={`ticket ${cancelled ? "cancelled" : "placed"}`} aria-label={`Order from ${order.restaurant}: ${STATUS_NAMES[order.status]}`}>

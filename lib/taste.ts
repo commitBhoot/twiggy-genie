@@ -257,7 +257,8 @@ export async function crave(user: User, { craving, saved, reels, filters }: { cr
   if (saved) return { dishes: fits.map(card) };
 
   const best = !craving && !reels && todaysSpecial(all, user.city, day); // the same dish whatever the filters
-  const special = best && passes(best) ? [{ ...best, saved: liked.has(best.dish_id), special: true }] : [];
+  const post = posts.find((p) => best && p.dish_id === best.dish_id);
+  const special = best && passes(best) ? [{ ...best, saved: liked.has(best.dish_id), special: true, ...(post && { post: { ...post, dish_id: undefined } }) }] : [];
   const shown = new Set(special.map((d) => d.dish_id));
   const take = (j: Judged | undefined) => (j && !shown.has(j.d.dish_id) && shown.add(j.d.dish_id) ? [card(j)] : []);
   // creators first, so that a trending video never takes the dish someone made a post about

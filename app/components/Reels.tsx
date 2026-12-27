@@ -7,7 +7,7 @@ export type Seen = (dish: CraveDish, did: "open" | "add") => void;
 
 /** What a card is, said before anything else on it. Paid posts always say so. */
 export function Label({ dish: { special, post, trend }, city }: { dish: CraveDish; city: string }) {
-  const text = special ? `Today’s special in ${city}` : trend ? "Trending on YouTube" : post?.brand ? `Paid partnership with ${post.brand}` : post && "From a creator";
+  const text = post?.brand ? `Paid partnership with ${post.brand}` : special ? `Today’s special in ${city}` : trend ? "Trending on YouTube" : post && "From a creator";
   return text ? <p><span className="crave-label">{text}</span>{trend?.paid && <span className="crave-label">Includes paid promotion</span>}</p> : null;
 }
 

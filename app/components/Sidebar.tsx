@@ -50,7 +50,7 @@ export function Sidebar({ user, orders, open, inert, onClose, onReorder, onView,
         {orders.length === 0 && <p>Your orders will be listed here</p>}
         <ul>
           {orders.map((o) => {
-            const date = new Date(o.placed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+            const date = new Date(o.placed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
             return (
               <li key={o.order_id}>
                 <Plate name={o.items[0].name} />

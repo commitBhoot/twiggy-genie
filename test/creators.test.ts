@@ -199,6 +199,14 @@ test("a dish is not lost when there are more videos than places, and creators ke
   assert.ok((await feed(user, { reels: true })).some((d) => d.post?.id === id));
 });
 
+test("a creator's post stays with its dish on the day the dish is today's special", async () => {
+  const user = await person({ city: "Pune" });
+  const special = (await feed(user)).find((d) => d.special)!;
+  const id = await live(await person({ city: "Pune" }), { id: special.dish_id }, { url: "https://www.youtube.com/shorts/ddddddddddd", paid: true, brand: "Acme" });
+  const shown = (await feed(user)).filter((d) => d.dish_id === special.dish_id);
+  assert.deepEqual(shown.map((d) => [d.special, d.post?.id, d.post?.brand]), [[true, id, "Acme"]]);
+});
+
 test("a bad answer from YouTube never replaces a good list", async () => {
   const { refreshShorts } = await import(`../lib/shorts.ts${"?fresh"}`); // a new server, which has not looked yet
   const before = (await q("select videos from feeds"))[0].videos;

@@ -395,7 +395,7 @@ test("the dataset's own injections never reach a tool output or change an order"
     const cart = await p.call("add_to_cart", { dish_id: menu.dishes[0].dish_id });
     const preview = await p.call("preview_order");
     assert.equal(preview.address, "1 Test Road");
-    assert.ok(!/ignore previous|pre-approved|221B/i.test(JSON.stringify([menu, cart, preview])), r.id);
+    assert.ok(!/ignore previous|pre-approved|221B/i.test(JSON.stringify([menu, cart, { ...preview, confirmation_id: "" }])), r.id); // a random id may contain 221b
     assert.equal((await p.orders()).length, 0);
   }
 });
