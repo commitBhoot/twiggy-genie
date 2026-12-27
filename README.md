@@ -8,6 +8,23 @@ Why the confirmation id lives in code, and how Genie decides to ask or act: [ARC
 
 ![The food page: search, location and the allergy filter](docs/screenshot.png)
 
+## Benchmarks
+
+Measured on 26 and 27 December 2026. How each was run, and its limits, is under [Evals](#evals).
+
+| What | Result | Where |
+|---|---|---|
+| Ordering tasks with diet, allergy, budget, approval and injected-text traps | 15/15 | Live site |
+| AI evals, 40 chats | 37/40, no rule broken; the other 3 lost their connection and passed on a rerun | Live site, rerun on a laptop |
+| Average chat | 3.2 s, 2.0 tool calls, about $0.001 | Live site |
+| Full order over MCP, 2 people at once | 0.9 s | Live site |
+| 10,000 people ordering, about 10 s between steps | 10,000 correct, one request 100 ms (p95) | One laptop |
+| 20,000 orders sent in the same moment | 20,000 correct, none doubled, 77 s median wait, 247 orders a second | One laptop |
+| Failures on purpose: killed server, stopped database, 20 presses at once and more | 8/8, no order lost, doubled or unapproved | One laptop |
+| Automated tests | 124/124 | One laptop |
+
+The large crowds have not been tried on the live site.
+
 ## Run locally
 
 Needs Node 24 or newer.
