@@ -279,7 +279,7 @@ export async function crave(user: User, { craving, saved, reels }: { craving?: C
     // the dish on the poster first, then the best one of every other restaurant that has it
     const options = (first: CraveCard, same: (j: Judged) => boolean) => {
       const places = new Set([first.restaurant_name]);
-      return [first, ...fits.filter((j) => same(j) && !places.has(j.d.restaurant_name) && places.add(j.d.restaurant_name)).slice(0, 5).map(card)];
+      return [first, ...fits.filter((j) => same(j) && !places.has(j.d.restaurant_name) && places.add(j.d.restaurant_name)).map(card)];
     };
     return { dishes: [...hot, ...made].map((d) => ({ ...d, options: options(d, (j) => (d.trend ? shows(d.trend, { name: j.name, veg_type: j.d.veg_type }) : baseName(j.name) === baseName(d.name))) })) };
   }

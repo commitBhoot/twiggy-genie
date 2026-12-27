@@ -13,7 +13,7 @@ import { Icon } from "./icons.tsx";
 import { plain } from "./logic.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { TicketRail } from "./Ticket.tsx";
-import type { Suggestions, User } from "./types.ts";
+import type { Place, Suggestions, User } from "./types.ts";
 import { useChat } from "./useChat.ts";
 import { useTicket } from "./useTicket.ts";
 
@@ -25,6 +25,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [tab, showTab] = useState<Tab>("food");
+  const [place, setPlace] = useState<Place | null>(null);
   const [view, setView] = useState<View>(null);
   const [dishId, setDishId] = useState<string | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
@@ -138,8 +139,8 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
               <Composer draft={draft} setDraft={setDraft} voice={voice} busy={chat.busy} awaiting={!!ticket.approval} onSend={send} />
             </>
           )}
-          {tab === "food" && <Food {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
-          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onCreate={() => setView("creator")} />}
+          {tab === "food" && <Food {...dishActions} user={user} place={place} visit={setPlace} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
+          {tab === "crave" && <Crave {...dishActions} user={user} visit={(next) => { setPlace(next); setTab("food"); }} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onCreate={() => setView("creator")} />}
           {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>

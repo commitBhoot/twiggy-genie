@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { DietMark, Icon } from "./icons.tsx";
 import { allergenLine, rupees } from "./logic.ts";
 import { Plate } from "./Plate.tsx";
 import type { Dish } from "./types.ts";
 
 /** One dish on a menu, with a stepper once some are chosen. `change` gets +1 or -1. */
-export function MenuRow({ dish, from, count, busy, change, open }: { dish: Dish; from?: string; count: number; busy?: boolean; change: (by: 1 | -1) => void; open?: () => void }) {
+export function MenuRow({ dish, from, count, busy, change, open }: { dish: Dish; from?: ReactNode; count: number; busy?: boolean; change: (by: 1 | -1) => void; open?: () => void }) {
   const controls = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
   const press = (by: 1 | -1) => () => { if (!busy) { pressed.current = true; change(by); } };

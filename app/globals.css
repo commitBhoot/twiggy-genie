@@ -225,9 +225,9 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .reels { flex: 1; min-height: 0; overflow-y: auto; }
 .slider { --wide: min(82cqw, 380px); position: relative; display: flex; gap: 16px; overflow-x: auto; padding: 16px calc(50% - var(--wide) / 2); scroll-snap-type: x mandatory; scrollbar-width: none; }
 .crave { container-type: inline-size; }
-.poster { --paper: #fff7e3; --ink: #2b1d05; --print: color-mix(in srgb, var(--soft) 50%, var(--field)); --focus: currentColor; display: flex; flex: 0 0 var(--wide); flex-direction: column; align-items: center; height: clamp(380px, 58vh, 520px); container-type: size; padding: 16px; border-radius: 16px; text-align: center; overflow: hidden; scroll-snap-align: center; background-image: repeating-conic-gradient(from 5deg at 50% 46%, var(--print) 0 10deg, transparent 10deg 20deg); transition: transform 200ms, opacity 200ms; }
+.poster { position: relative; --paper: #fff7e3; --ink: #2b1d05; --print: color-mix(in srgb, var(--soft) 50%, var(--field)); --focus: currentColor; display: flex; flex: 0 0 var(--wide); flex-direction: column; align-items: center; height: clamp(380px, 58vh, 520px); container-type: size; padding: 16px; border-radius: 16px; text-align: center; overflow: hidden; scroll-snap-align: center; background-image: repeating-conic-gradient(from 5deg at 50% 46%, var(--print) 0 10deg, transparent 10deg 20deg); transition: transform 200ms, opacity 200ms; }
 .poster:nth-child(even) { background-image: radial-gradient(var(--print) 32%, transparent 34%); background-size: 28px 28px; }
-.poster[aria-current="false"] { transform: scale(0.92); opacity: 0.6; cursor: pointer; }
+.poster[aria-current="false"] { transform: scale(0.92); opacity: 0.6; }
 .poster .crave-label { margin: 0 4px 4px; }
 .poster h3 { font: 700 min(22cqw, 15cqh, 88px)/0.88 var(--sans); font-stretch: 75%; letter-spacing: -0.02em; text-wrap: balance; }
 .poster-art { position: relative; container-type: size; display: grid; place-items: center; flex: 1; width: 100%; min-height: 0; margin-top: 8px; }
@@ -239,7 +239,13 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .poster:nth-child(even) .poster-views { transform: rotate(-9deg); }
 .poster-said blockquote { display: -webkit-box; overflow: hidden; margin: 0; font: 500 17px/22px var(--serif); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .poster-said figcaption { font-size: 14px; line-height: 20px; }
-.poster-place { margin-top: 12px; font: 700 26px/32px var(--sans); font-stretch: 75%; }
+/* the whole poster opens the restaurant, except the link to the video */
+.poster-place::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.poster-place:focus-visible { outline: none; }
+.poster-place:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -4px; }
+.poster-said { z-index: 1; pointer-events: none; }
+.poster-said a { pointer-events: auto; }
+.poster-place { margin-top: 12px; padding: 0; border: 0; background: none; font: 700 26px/32px var(--sans); font-stretch: 75%; }
 .slider-steps { display: flex; align-items: center; justify-content: center; }
 .slider-steps .btn { width: 44px; min-height: 44px; padding: 0; border: 0; background: none; }
 .slider-steps .btn[aria-disabled="true"] { opacity: 0.4; }
@@ -247,23 +253,39 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .dot { display: grid; place-items: center; width: 28px; height: 44px; padding: 0; border: 0; background: none; }
 .dot::before { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-radius: 50%; }
 .dot[aria-pressed="true"]::before { background: currentColor; }
-.reel-options h2 { margin-bottom: 8px; }
-.reel-options { max-width: 640px; margin: 0 auto; padding: 8px 24px 32px; }
-@media (max-width: 767px) { .reel-options { padding: 8px 16px 24px; } }
-.crave-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 12px; }
-/* on the Food page: part of the page, with the restaurants beside the poster where there is room */
+.reel-options { padding: 8px 0 32px; }
+.reel-options h2 { margin-bottom: 12px; padding: 0 24px; font: 500 18px/24px var(--sans); letter-spacing: 0; }
+.reel-options .group-menu { display: flex; gap: 12px; overflow-x: auto; padding: 0 24px 12px; scroll-padding: 0 24px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.reel-options .group-menu li { flex: 0 0 min(280px, 84cqw); grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; scroll-snap-align: start; }
+.reel-options .group-menu h3 { font-size: 16px; line-height: 20px; }
+.reel-options .group-menu p { font-size: 13px; line-height: 18px; }
+.reel-options .group-menu .plate { width: 48px; height: 48px; }
+/* on the Food page: part of the page, and a little smaller */
 .food-reels { container-type: inline-size; min-width: 0; }
 .food-reels > h3 { font-size: 18px; line-height: 24px; font-weight: 500; }
 .food-reels .reels { overflow: visible; }
-.food-reels .poster { height: 400px; }
+.food-reels .slider { --wide: min(68cqw, 250px); }
+.food-reels .poster { height: 360px; padding: 12px; }
+.food-reels .crave-label { padding-inline: 8px; font-size: 13px; }
+.food-reels .poster-views { width: 72px; height: 72px; }
+.food-reels .poster-views strong { font-size: 14px; }
+.food-reels .poster-said blockquote { font-size: 15px; line-height: 20px; }
+.food-reels .poster-place { font-size: 20px; line-height: 24px; }
 .food-reels .reel-options { padding: 8px 0 0; }
-.food-reels .reel-options h2 { font: 500 18px/24px var(--sans); letter-spacing: 0; }
-@container (min-width: 680px) {
-  .food-reels .reels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
-  .food-reels .slider { --wide: min(38cqw, 320px); }
-  .food-reels .slider-steps { grid-column: 1; }
-  .food-reels .reel-options { grid-area: 1 / 2 / span 2; width: 100%; margin: 0; padding-top: 16px; }
+.food-reels .reel-options h2 { padding: 0; font: 500 18px/24px var(--sans); letter-spacing: 0; }
+.food-reels .reel-options .group-menu { padding: 0 0 12px; scroll-padding: 0; }
+/* sliding: a poster tilts and grows into place, and its plate rolls along with it */
+@keyframes reel-pass { from { transform: scale(0.8) rotate(7deg); opacity: 0.4; } 50% { transform: none; opacity: 1; } to { transform: scale(0.8) rotate(-7deg); opacity: 0.4; } }
+@keyframes reel-roll { from { transform: rotate(120deg); } to { transform: rotate(-120deg); } }
+@supports (animation-timeline: view()) {
+  .poster { view-timeline: --reel inline; animation: reel-pass linear both; animation-timeline: --reel; }
+  .poster-art .plate { animation: reel-roll linear both; animation-timeline: --reel; }
 }
+/* another dish: its restaurants come in one after the other */
+.reel-options .group-menu li { animation: rise 320ms var(--ease) backwards; }
+.reel-options .group-menu li:nth-child(2) { animation-delay: 60ms; }
+.reel-options .group-menu li:nth-child(3) { animation-delay: 120ms; }
+.reel-options .group-menu li:nth-child(n + 4) { animation-delay: 180ms; }
 .poster .diet, .poster .diet svg { color: inherit; }
 .poster .crave-actions { width: min(100%, 460px); }
 .poster .crave-actions .btn:not(.crave-add) { border: 2px solid; background: var(--field); }

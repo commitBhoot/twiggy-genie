@@ -10,6 +10,8 @@ export type Dish = {
   spice_level: number; allergens: string[]; rating: number; eta_minutes: number; reasons: string[];
 };
 export type Restaurant = { restaurant_id: string; name: string; cuisine: string; rating: number; is_open: boolean };
+/** A restaurant whose menu is open, and the dish that led there. */
+export type Place = { id: string; dish?: string };
 export type ListedDish = Dish & { restaurant_name?: string };
 export type SearchResults = { results: (Restaurant & { match_count: number; dishes: Dish[] })[] };
 export type Pick = Dish & { kind: string; restaurant_id: string; restaurant_name: string };

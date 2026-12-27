@@ -5,10 +5,10 @@ import { DietMark, Icon } from "./icons.tsx";
 import { allergenLine, CRAVINGS, rupees } from "./logic.ts";
 import { fieldOf, Plate } from "./Plate.tsx";
 import { Label, Reels, Source, type Seen } from "./Reels.tsx";
-import type { CraveDish, Dish, User } from "./types.ts";
+import type { CraveDish, Dish, Place, User } from "./types.ts";
 
 /** One dish at a time, all of them safe for this user and ready to order. */
-export function Crave({ user, add, open, inCart, fail, less, onCreate }: DishActions & { user: User; less: (dish: Dish) => void; fail: (error: unknown) => void; onCreate: () => void }) {
+export function Crave({ user, add, open, inCart, fail, less, visit, onCreate }: DishActions & { user: User; visit: (place: Place) => void; less: (dish: Dish) => void; fail: (error: unknown) => void; onCreate: () => void }) {
   const [show, setShow] = useState("");
   const [round, setRound] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -60,7 +60,7 @@ export function Crave({ user, add, open, inCart, fail, less, onCreate }: DishAct
       {failed && <div className="crave-empty"><p>Could not load dishes.</p><button className="btn" onClick={() => setRound(round + 1)}>Try again</button></div>}
       {!dishes && !failed && <p className="crave-empty" role="status">Loading</p>}
       {dishes?.length === 0 && <p className="crave-empty">{show === "Saved" ? "Nothing saved that you can order now. Tap the heart on a dish to keep it here." : reels ? "No trending reels for your rules right now. Look again later." : "No open restaurant has this for your rules right now. Try another craving."}</p>}
-      {!!dishes?.length && reels && <Reels dishes={dishes} user={user} seen={seen} add={add} less={less} open={open} inCart={inCart} />}
+      {!!dishes?.length && reels && <Reels dishes={dishes} user={user} seen={seen} visit={visit} add={add} less={less} open={open} inCart={inCart} />}
       {!!dishes?.length && !reels && (
         <ul className="reel" ref={reel} key={show} tabIndex={0} aria-label={`${dishes.length} dishes, scroll for the next`}>
           {dishes.map((d, i) => {

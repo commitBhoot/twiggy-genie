@@ -6,7 +6,7 @@ import { rupees } from "./logic.ts";
 import { MenuRow } from "./MenuRow.tsx";
 import { fieldOf, Plate } from "./Plate.tsx";
 import { Reels } from "./Reels.tsx";
-import type { CraveDish, Dish, Restaurant, SearchResults, User } from "./types.ts";
+import type { CraveDish, Dish, Place, Restaurant, SearchResults, User } from "./types.ts";
 
 /** Each cuisine the dataset has, with a dish to stand for it. */
 const CUISINES = {
@@ -18,10 +18,10 @@ const FILTERS = { "Rated 4.5 or more": "min_rating=4.5", "Under 30 min": "max_et
 const EVERYTHING = "limit=20";
 type Filter = keyof typeof FILTERS;
 
-type Props = DishActions & { user: User; fail: (error: unknown) => void; less: (dish: Dish) => void; askGenie: (text: string) => void; onAddress: () => void };
+type Props = DishActions & { user: User; place: Place | null; visit: (place: Place | null) => void; fail: (error: unknown) => void; less: (dish: Dish) => void; askGenie: (text: string) => void; onAddress: () => void };
 
 /** The storefront: open restaurants that deliver here and have something this user can eat. */
-export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Props) {
+export function Food({ user, place, visit, fail, less, askGenie, onAddress, ...actions }: Props) {
   const [text, setText] = useState("");
   const [cuisine, setCuisine] = useState("");
   const [on, setOn] = useState<Filter[]>([]);
@@ -29,7 +29,6 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
   const [found, setFound] = useState<SearchResults["results"] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
-  const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [reels, setReels] = useState<CraveDish[]>([]);
   const cameFrom = useRef<string | null>(null);
   const query = text.trim();
@@ -56,10 +55,12 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
     return () => { current = false; };
   }, [user]);
 
-  // coming back from a menu, the keyboard returns to the restaurant it left from
-  useEffect(() => { if (!restaurantId && cameFrom.current) document.getElementById(cameFrom.current)?.focus(); }, [restaurantId]);
+  /** Opens a menu. `from` is the id of the button that did. */
+  const go = (next: Place, from: string) => { cameFrom.current = from; visit(next); };
+  // coming back from a menu, the keyboard returns to where it left from
+  useEffect(() => { if (!place && cameFrom.current) document.getElementById(cameFrom.current)?.focus(); }, [place]);
 
-  if (restaurantId) return <Menu id={restaurantId} user={user} fail={fail} less={less} back={() => { cameFrom.current = restaurantId; setRestaurantId(null); }} {...actions} />;
+  if (place) return <Menu key={place.id} {...place} user={user} fail={fail} less={less} back={() => visit(null)} {...actions} />;
   return (
     <section className="food">
       <div>
@@ -74,7 +75,7 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
       {!query && reels.length > 0 && (
         <div className="food-reels">
           <h3>Trending reels</h3>
-          <Reels dishes={reels} most={3} user={user} seen={() => {}} less={less} {...actions} />
+          <Reels dishes={reels} user={user} seen={() => {}} visit={go} less={less} {...actions} />
         </div>
       )}
       <ul className="cuisines" aria-label="Cuisines">
@@ -96,7 +97,7 @@ export function Food({ user, fail, less, askGenie, onAddress, ...actions }: Prop
           const dish = r.dishes[query ? 0 : i % Math.min(3, r.dishes.length)];
           return (
             <li key={r.restaurant_id}>
-              <button id={r.restaurant_id} onClick={() => setRestaurantId(r.restaurant_id)}>
+              <button id={r.restaurant_id} onClick={() => go({ id: r.restaurant_id }, r.restaurant_id)}>
                 <span className={`place-top ${fieldOf(r.cuisine)}`}><Plate name={dish.name} large /></span>
                 <span className="place-name"><b>{r.name}</b><span className="num">Rated {r.rating}</span></span>
                 <span className="meta">{r.cuisine}</span>
@@ -115,7 +116,7 @@ const PhotoNote = () => <p className="meta">Photos show the dish, not this resta
 
 type MenuData = { restaurant: Restaurant; dishes: Dish[]; hidden_for_your_diet_or_allergies: number };
 
-function Menu({ id, user, back, fail, less, add, open, inCart }: DishActions & { id: string; user: User; back: () => void; fail: (error: unknown) => void; less: (dish: Dish) => void }) {
+function Menu({ id, dish, user, back, fail, less, add, open, inCart }: DishActions & Place & { user: User; back: () => void; fail: (error: unknown) => void; less: (dish: Dish) => void }) {
   const [menu, setMenu] = useState<MenuData | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { api<MenuData>(`restaurants/${id}/menu`).then(setMenu, (e) => { fail(e); back(); }); }, [id, user]);
@@ -134,7 +135,7 @@ function Menu({ id, user, back, fail, less, add, open, inCart }: DishActions & {
           <p>{menu.dishes.length} dishes you can eat{hidden > 0 && `. ${hidden} more are hidden because they do not fit your diet or allergies`}</p>
           <PhotoNote />
           <ul className="group-menu">
-            {[...menu.dishes].sort((a, b) => b.rating - a.rating).map((d) => (
+            {[...menu.dishes].sort((a, b) => Number(b.dish_id === dish) - Number(a.dish_id === dish) || b.rating - a.rating).map((d) => (
               <MenuRow key={d.dish_id} dish={d} count={inCart(d.dish_id)} open={() => open(d.dish_id)} change={(by) => (by > 0 ? add(d) : less(d))} />
             ))}
           </ul>
