@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { DishGrid, type DishActions } from "./DishCard.tsx";
-import { Icon } from "./icons.tsx";
+import { Icon, Mark } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
+import { plain } from "./Reels.tsx";
 import { DIET_NAMES, describeStep, foundDishes, rupees, words } from "./logic.ts";
 import type { Entry, Step, Suggestions, Turn, User } from "./types.ts";
 
@@ -19,9 +20,11 @@ function Reply({ text }: { text: string }) {
   );
 }
 
+/** What Genie did. Shown while it works; afterwards folded away, unless a rule stopped something. */
 function Activity({ steps, done }: { steps: Step[]; done: boolean }) {
   return (
-    <div className="activity">
+    <details className="activity" key={String(done)} open={!done || steps.some((s) => s.ok === false)}>
+      <summary>{done ? "How Genie checked this" : "Genie is checking"}</summary>
       <ol>
         {steps.map((s, i) => (
           <li key={i} className={s.ok === undefined ? "" : s.ok ? "ok" : "stopped"}>
@@ -34,22 +37,29 @@ function Activity({ steps, done }: { steps: Step[]; done: boolean }) {
         <summary>Technical details</summary>
         {steps.map((s, i) => <pre key={i} tabIndex={0}>{`${s.name} ${JSON.stringify(s.args)}\n${s.result ?? "no result"}`}</pre>)}
       </details>
-    </div>
+    </details>
   );
 }
 
 function TurnView({ turn, actions, retry }: { turn: Turn; actions: DishActions; retry: (text: string) => void }) {
-  const dishes = foundDishes(turn.steps);
+  // the dishes the answer talks about come first
+  const named = (d: { name: string }) => Number(turn.reply.includes(plain(d.name)));
+  const dishes = foundDishes(turn.steps).sort((a, b) => named(b) - named(a));
   return (
     <article className="turn">
       {turn.user && <p className="said"><span className="sr-only">You said: </span>{turn.user}{turn.spoken && <span className="meta"><Icon name="mic" />Spoken</span>}</p>}
-      {turn.steps.length > 0 && <Activity steps={turn.steps} done={turn.done} />}
+      <div className="answer">
+        <span className="genie-face"><Mark /></span>
+        <div>
+          {turn.reply && <><span className="sr-only">Genie:</span><Reply text={turn.reply} /></>}
+          {!turn.done && !turn.reply && <p className="working">{turn.steps.length ? "Looking for food that fits your rules" : "Reading your request"}</p>}
+          {turn.error && (
+            <p className="error"><Icon name="alert" />{turn.error}<button className="link" onClick={() => retry(turn.user)}>Try again</button></p>
+          )}
+          {turn.steps.length > 0 && <Activity steps={turn.steps} done={turn.done} />}
+        </div>
+      </div>
       {dishes.length > 0 && <DishGrid dishes={dishes} {...actions} />}
-      {turn.reply && <><span className="sr-only">Genie:</span><Reply text={turn.reply} /></>}
-      {!turn.done && !turn.reply && <p className="working">Genie is {turn.steps.length ? "working" : "reading your request"}</p>}
-      {turn.error && (
-        <p className="error"><Icon name="alert" />{turn.error}<button className="link" onClick={() => retry(turn.user)}>Try again</button></p>
-      )}
     </article>
   );
 }
@@ -63,9 +73,9 @@ const Stubs = ({ picks, add, open, inCart }: { picks: Suggestions["picks"] } & D
       const count = inCart(d.dish_id);
       return (
         <li key={d.dish_id} className="pick-stub">
-          <Plate name={d.name} />
+          <Plate name={d.name} large />
+          <p className="pick-kind">{d.kind}</p>
           <div className="pick-text">
-            <p className="pick-kind">{d.kind}</p>
             <h3><button className="link" onClick={() => open(d.dish_id)}>{d.name}</button></h3>
             <p className="meta">{d.restaurant_name}, {d.eta_minutes} min</p>
             <p>{d.reasons.slice(0, 2).join(". ")}</p>
@@ -73,7 +83,7 @@ const Stubs = ({ picks, add, open, inCart }: { picks: Suggestions["picks"] } & D
           <div className="tear">
             <span className="num">{rupees(d.price)}</span>
             {count > 0 && <span className="meta">{count} added</span>}
-            <button className="btn primary" aria-label={`Add ${d.name}`} onClick={() => add(d)}><Icon name="plus" /></button>
+            <button className="btn primary" aria-label={`Add ${d.name}`} onClick={() => add(d)}>Add</button>
           </div>
         </li>
       );
@@ -81,48 +91,47 @@ const Stubs = ({ picks, add, open, inCart }: { picks: Suggestions["picks"] } & D
   </ul>
 );
 
-function Welcome({ user, suggestions, actions, send }: {
-  user: User; suggestions: Suggestions | null; actions: DishActions; send: (text: string) => void;
+function Welcome({ user, suggestions, actions, send, ask }: {
+  user: User; suggestions: Suggestions | null; actions: DishActions; send: (text: string) => void; ask: ReactNode;
 }) {
   const rules = [DIET_NAMES[user.diet], ...user.allergens.map((a) => `no ${words(a)}`), user.budget && `usually up to ${rupees(user.budget)}`].filter(Boolean);
   return (
     <section className="welcome">
-      <h2>{suggestions?.title ?? `Food in ${user.city}`}</h2>
-      <p>Picked by your rules: {rules.join(", ")}</p>
+      <div className="ask-hero turmeric">
+        <div className="food-table" aria-hidden="true"><Plate name="Veg Dum Biryani" large /><Plate name="Mysore Masala Dosa" large /></div>
+        <h2>Tell Genie what you feel like eating</h2>
+        <p>It checks the price, your diet and your allergies on every dish. You approve the order.</p>
+        {ask}
+        <ul className="prompts" aria-label="Examples">{PROMPTS.map((p) => <li key={p}><button className="btn" onClick={() => send(p)}>{p}</button></li>)}</ul>
+      </div>
+      <div className="picks-head"><h3>{suggestions?.title ?? `Food in ${user.city}`}</h3><p>Picked for your rules: {rules.join(", ")}</p></div>
       {suggestions && suggestions.picks.length > 0 && <Stubs picks={suggestions.picks} {...actions} />}
       {suggestions?.picks.length === 0 && <p>No open restaurant matches these rules right now. Ask Genie for something specific.</p>}
-      <h3>Or ask Genie</h3>
-      <ul className="prompts">{PROMPTS.map((p) => <li key={p}><button className="btn" onClick={() => send(p)}>{p}</button></li>)}</ul>
     </section>
   );
 }
 
-export function Chat({ entries, user, suggestions, actions, send }: {
+export function Chat({ entries, user, suggestions, actions, send, ask }: {
   entries: Entry[]; user: User; suggestions: Suggestions | null; actions: DishActions; send: (text: string) => void;
+  /** The message box, which sits in the welcome panel until the conversation starts. */
+  ask: ReactNode;
 }) {
   const log = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
   const last = entries.at(-1);
   // order updates alone are not a conversation, so the picks stay
   const talking = entries.some((e) => e.kind === "turn");
 
-  // follow new text only while the reader is already at the bottom, and always after they send something
-  useEffect(() => {
-    if (last?.kind === "turn" && !last.reply && !last.steps.length) following.current = true;
-    if (following.current && talking) log.current!.scrollTop = log.current!.scrollHeight;
-  }, [entries, last, talking]);
+  // what was said last goes to the top of the screen, so the answer is read from its start
+  useLayoutEffect(() => { if (talking) log.current!.querySelector(".log-inner > :last-child")!.scrollIntoView({ block: "start" }); }, [last?.id, talking]);
 
   return (
-    <div className="log" ref={log} onScroll={() => {
-      const { scrollHeight, scrollTop, clientHeight } = log.current!;
-      following.current = scrollHeight - scrollTop - clientHeight < 80;
-    }}>
-      <div className="log-inner">
+    <div className="log" ref={log}>
+      <div className={`log-inner ${talking ? "talk" : ""}`}>
         {talking && <h2 className="sr-only">Conversation</h2>}
         {entries.map((e) => e.kind === "note"
           ? <p className="note" key={e.id}>{e.text}</p>
           : <TurnView key={e.id} turn={e} actions={actions} retry={send} />)}
-        {!talking && <Welcome user={user} suggestions={suggestions} actions={actions} send={send} />}
+        {!talking && <Welcome user={user} suggestions={suggestions} actions={actions} send={send} ask={ask} />}
       </div>
     </div>
   );

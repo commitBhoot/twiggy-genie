@@ -15,25 +15,24 @@ export type DishActions = {
 export function DishCard({ dish, add, open, inCart }: { dish: ListedDish } & DishActions) {
   const count = inCart(dish.dish_id);
   return (
-    <li className="dish">
-      <div className="dish-top"><DietMark type={dish.veg_type} jain={dish.jain_friendly} /><span className="price">{rupees(dish.price)}</span></div>
-      <div className="dish-name">
-        <div><h3>{dish.name}</h3><p className="meta">{dish.restaurant_name && `${dish.restaurant_name}, `}{dish.eta_minutes} min, rated {dish.rating}</p></div>
-        <Plate name={dish.name} />
+    <li className="pick-stub">
+      <Plate name={dish.name} large />
+      <div className="pick-text">
+        <h3><button className="link" onClick={() => open(dish.dish_id)}>{dish.name}</button></h3>
+        <p className="meta">{dish.restaurant_name && `${dish.restaurant_name}, `}{dish.eta_minutes} min, rated {dish.rating}</p>
+        {dish.reasons.length > 0 && <ul className="reasons">{dish.reasons.slice(0, 2).map((r) => <li key={r}><Icon name="check" />{r}</li>)}</ul>}
+        <p className="meta facts"><DietMark type={dish.veg_type} jain={dish.jain_friendly} /><Spice level={dish.spice_level} /><span>{allergenLine(dish.allergens)}</span></p>
       </div>
-      {dish.reasons.length > 0 && <ul className="reasons">{dish.reasons.map((r) => <li key={r}><Icon name="check" />{r}</li>)}</ul>}
-      <p className="meta facts"><Spice level={dish.spice_level} /><span>{allergenLine(dish.allergens)}</span></p>
-      <div className="dish-actions">
-        <button className="btn add" onClick={() => add(dish)} aria-label={`Add ${dish.name}${count ? `, ${count} on ticket` : ""}`}>
-          <Icon name="plus" />Add{count > 0 && <span className="num">{count} on ticket</span>}
-        </button>
-        <button className="btn quiet" onClick={() => open(dish.dish_id)} aria-label={`Details of ${dish.name}`}>Details</button>
+      <div className="tear">
+        <span className="num">{rupees(dish.price)}</span>
+        {count > 0 && <span className="meta">{count} added</span>}
+        <button className="btn primary" onClick={() => add(dish)} aria-label={`Add ${dish.name}`}>Add</button>
       </div>
     </li>
   );
 }
 
-const FIRST = 4;
+const FIRST = 3;
 
 export function DishGrid({ dishes, ...actions }: { dishes: ListedDish[] } & DishActions) {
   const [all, setAll] = useState(false);
@@ -68,7 +67,8 @@ export function DishModal({ dishId, onClose, open, add }: { dishId: string; onCl
   }
   const { dish, restaurant, allowed, blocked_reasons, alternatives } = details;
   return (
-    <Modal title={dish.name} onClose={onClose}>
+    <Modal title={dish.name} name onClose={onClose}>
+      <Plate name={dish.name} large />
       <p className="meta">{restaurant.name}, {restaurant.cuisine}{!restaurant.is_open && ", closed now"}</p>
       {error && <p className="error" role="alert"><Icon name="alert" />{error}</p>}
       {!allowed && (
@@ -86,7 +86,7 @@ export function DishModal({ dishId, onClose, open, add }: { dishId: string; onCl
         <div><dt>Ingredients</dt><dd>Not provided by the restaurant</dd></div>
       </dl>
       {allowed && (
-        <button className="btn primary" onClick={(e) => { closeModal(e.currentTarget); add(dish); }}><Icon name="plus" />Add to ticket</button>
+        <button className="btn primary wide" onClick={(e) => { closeModal(e.currentTarget); add(dish); }}>Add to cart</button>
       )}
       {alternatives.length > 0 && (
         <>

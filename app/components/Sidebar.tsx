@@ -1,22 +1,26 @@
-import { Icon, Mark } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 import { DIET_NAMES, isActive, rupees, STATUS_NAMES, words } from "./logic.ts";
+import { Plate } from "./Plate.tsx";
 import type { Order, User } from "./types.ts";
 
-export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, onReorder, onView, onLogout }: {
-  user: User; orders: Order[]; open: boolean; inert: boolean; busy: boolean; onClose: () => void; onNewChat: () => void;
+export const Avatar = ({ name }: { name: string }) => <span className="avatar" aria-hidden="true">{name[0].toUpperCase()}</span>;
+
+/** The account panel: who is ordering, their rules, and what they ordered before. */
+export function Sidebar({ user, orders, open, inert, onClose, onReorder, onView, onLogout }: {
+  user: User; orders: Order[]; open: boolean; inert: boolean; onClose: () => void;
   onReorder: (order: Order) => void; onView: (view: "profile" | "taste" | "metrics" | "connect" | "creator") => void; onLogout: () => void;
 }) {
   return (
-    <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Profile and orders" inert={inert} id="sidebar">
+    <aside className={`sidebar ${open ? "open" : ""}`} aria-label="Your account" inert={inert} id="sidebar">
       <div className="sidebar-head">
-        <p className="wordmark"><Mark />Twiggy Genie</p>
-        <button className="btn icon-only sidebar-close" aria-label="Close menu" onClick={onClose}><Icon name="close" /></button>
+        <Avatar name={user.name} />
+        <h2>{user.name}</h2>
+        <button className="btn icon-only sidebar-close" aria-label="Close account" onClick={onClose}><Icon name="close" /></button>
       </div>
-      <button className="btn new-chat" disabled={busy} onClick={onNewChat}><Icon name="plus" />New chat</button>
 
-      <section>
-        <div className="section-head"><h2>Your rules</h2><button className="link" onClick={() => onView("profile")} aria-label="Edit profile">Edit</button></div>
-        <dl className="rules">
+      <section className="rules">
+        <div className="section-head"><h3>Your rules</h3><button className="link" onClick={() => onView("profile")} aria-label="Edit your rules">Edit</button></div>
+        <dl>
           <div><dt>Deliver to</dt><dd>{user.address}, {user.city}</dd></div>
           <div><dt>Diet</dt><dd>{DIET_NAMES[user.diet]}</dd></div>
           <div><dt>Never order</dt><dd>{user.allergens.map(words).join(", ") || "No allergies set"}</dd></div>
@@ -25,13 +29,14 @@ export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, o
       </section>
 
       <section className="past">
-        <h2>Past orders</h2>
+        <h3>Past orders</h3>
         {orders.length === 0 && <p>Your orders will be listed here</p>}
         <ul>
           {orders.map((o) => {
             const date = new Date(o.placed_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
             return (
               <li key={o.order_id}>
+                <Plate name={o.items[0].name} />
                 <div>
                   <p>{o.restaurant}</p>
                   <p className="meta">{o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
@@ -44,8 +49,7 @@ export function Sidebar({ user, orders, open, inert, busy, onClose, onNewChat, o
         </ul>
       </section>
 
-      <nav aria-label="Account">
-        <button onClick={() => onView("profile")}><Icon name="user" />{user.name}</button>
+      <nav aria-label="More">
         <button onClick={() => onView("taste")}><Icon name="heart" />Your taste</button>
         <button onClick={() => onView("creator")}><Icon name="link" />Creator posts</button>
         <button onClick={() => onView("metrics")}><Icon name="shield" />Safety record</button>

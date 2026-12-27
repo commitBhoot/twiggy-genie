@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { refocus } from "./Modal.tsx";
 import { api, ApiError } from "./api.ts";
 import { Icon, Mark } from "./icons.tsx";
 import { Plate } from "./Plate.tsx";
@@ -31,7 +32,7 @@ export function Auth({ start, onBack, onDone }: { start: "login" | "account"; on
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const moved = useRef(false);
+  const moved = useRef(!!onBack);
 
   useEffect(() => { if (moved.current) heading.current?.focus(); }, [mode]);
 
@@ -64,7 +65,7 @@ export function Auth({ start, onBack, onDone }: { start: "login" | "account"; on
     <div className="auth">
       <section className="auth-story">
         <p className="wordmark"><Mark />Twiggy Genie</p>
-        {onBack && <button className="link" onClick={onBack}>Back to the home page</button>}
+        {onBack && <button className="link" onClick={() => { onBack(); refocus(".landing h1"); }}>Back to the home page</button>}
         <h1>Genie finds the food. You approve the order.</h1>
         <p>Ask in your own words. Every dish is checked against your diet, declared allergens and budget, and nothing is ordered until you approve the ticket.</p>
         <SampleTicket />

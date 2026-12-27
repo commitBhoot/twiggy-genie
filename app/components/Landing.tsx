@@ -36,7 +36,7 @@ export function Landing({ enter }: { enter: (how: "login" | "account") => void }
       <main>
         <section className="hero">
           <div>
-            <h1>Genie finds the food. <span>You approve the order.</span></h1>
+            <h1 tabIndex={-1}>Genie finds the food. <span>You approve the order.</span></h1>
             <p>Ask in your own words. Every dish is checked against your diet, declared allergens and budget before it reaches your ticket.</p>
             <div className="hero-actions">
               <button className="btn primary" onClick={() => enter("account")}>Order food</button>

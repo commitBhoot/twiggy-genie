@@ -55,12 +55,12 @@ Runs in any browser, on a computer or a phone, in light and dark.
 
 - **Food**: restaurants open now, by cuisine, rating, time, price or search, with their menus
 - **Genie**: chat or voice, with today's picks
-- **Crave**: one dish at a time to skip, save or add. It opens with today's special: a well rated dish below its usual price
+- **Cravings**: filters on the Food page (Spicy, Cheesy, Something new and more) that show dishes to save, hide or add. "For you" opens with today's special: a well rated dish below its usual price
 - **Creator posts**: link your own Instagram reel or YouTube Short to a dish. A reviewer approves it first, a paid one always says "Paid partnership with" the brand, and the creator sees how many people opened it and ordered
-- **Reels** (needs a free YouTube key): five of the most viewed food Shorts of the last 7 days as posters to slide through, on the Food page and in Crave. Each quotes what the creator wrote and links to the video. Under it are our restaurants that have the dish. Videos made with AI are left out where the creator says so
+- **Reels** (needs a free YouTube key): five of the most viewed food Shorts of the last 7 days as posters to slide through, on the Food page. Each quotes what the creator wrote and links to the video. Pressing it opens a restaurant of ours that has the dish. Videos made with AI are left out where the creator says so
 - **Group**: a link friends use to add their own food, checked against their own rules
 
-Nobody is offered a dish that breaks their own diet or allergy rules. All four fill the same ticket, and only its Approve button or a typed yes places the order.
+Nobody is offered a dish that breaks their own diet or allergy rules. They all fill the same ticket, and only its Approve button or a typed yes places the order.
 The dataset has no photos. 43 of the 46 dishes use free ones from Wikimedia Commons, credited at `/credits` and in `data/photos.json`; they show the dish, not that restaurant's plate. Three dishes with no true match are drawn (`app/components/Plate.tsx`).
 
 ## Commerce API

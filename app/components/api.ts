@@ -17,10 +17,11 @@ export async function request(path: string, method = "GET", body?: unknown) {
   }).catch(() => { throw new ApiError("Could not reach Twiggy Genie. Check your connection and try again.", 0); });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new ApiError(data.error ?? `Request failed (${response.status})`, response.status, data.code);
+    throw new ApiError(data.error ?? "Something went wrong at our end. Try again in a moment.", response.status, data.code);
   }
   return response;
 }
 
 export const api = async <T>(path: string, method?: string, body?: unknown): Promise<T> =>
-  (await request(path, method, body)).json();
+  // a hotel wifi page, for example, answers 200 with something that is not ours
+  (await request(path, method, body)).json().catch(() => { throw new ApiError("Could not read the reply. Check your connection and try again.", 0); });

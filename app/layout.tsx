@@ -1,10 +1,12 @@
 import type { Viewport } from "next";
-import { Bricolage_Grotesque, IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Sans, Khand, Rozha_One } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 const sans = Instrument_Sans({ subsets: ["latin", "latin-ext"], axes: ["wdth"], variable: "--font-sans" });
-const display = Bricolage_Grotesque({ subsets: ["latin", "latin-ext"], variable: "--font-display", axes: ["opsz"] });
+// both from Indian Type Foundry: a poster serif for headings, and a narrow signboard face for restaurants and dishes
+const display = Rozha_One({ subsets: ["latin", "latin-ext"], weight: "400", variable: "--font-display" });
+const name = Khand({ subsets: ["latin", "latin-ext"], weight: ["600", "700"], variable: "--font-name" });
 const mono = IBM_Plex_Mono({ subsets: ["latin", "latin-ext"], weight: ["400", "500"], variable: "--font-mono" });
 
 export const metadata = {
@@ -12,13 +14,13 @@ export const metadata = {
   other: { "darkreader-lock": "true" }, // the Dark Reader extension would recolour the food photos and the ticket
 };
 export const viewport: Viewport = {
-  themeColor: "#fffdfb",
+  themeColor: "#dcebcb",
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     // extensions add attributes to <html> before React loads; this ignores those, on this one element only
-    <html lang="en" className={`${sans.variable} ${display.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${display.variable} ${name.variable} ${mono.variable}`} suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

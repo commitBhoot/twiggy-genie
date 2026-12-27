@@ -29,7 +29,7 @@ export function FoodFields({ user, required = true }: { user?: User; required?: 
       <fieldset className="choices">
         <legend>Allergies</legend>
         {ALLERGENS.map((a) => (
-          <label key={a}><input type="checkbox" name="allergens" value={a} defaultChecked={user?.allergens.includes(a)} />{words(a)}</label>
+          <label key={a}><input type="checkbox" name="allergens" value={a} defaultChecked={user?.allergens.includes(a)} />{words(a)[0].toUpperCase() + words(a).slice(1)}</label>
         ))}
       </fieldset>
       <p className="hint">Dishes that declare these are never offered or ordered. Restaurants do not list full ingredients, so ask them about severe allergies.</p>

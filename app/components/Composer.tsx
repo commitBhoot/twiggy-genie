@@ -20,9 +20,9 @@ function Waveform({ level }: { level: number }) {
 
 const VOICE_STATES = { idle: "", listening: "Listening", processing: "Writing down what you said", speaking: "Genie is speaking" };
 
-export function Composer({ draft, setDraft, voice, busy, awaiting, onSend }: {
+export function Composer({ draft, setDraft, voice, busy, awaiting, onSend, onNewChat }: {
   draft: Draft; setDraft: (d: Draft) => void; voice: ReturnType<typeof useVoice>; busy: boolean; awaiting: boolean;
-  onSend: (text: string, spoken?: { edited: boolean }) => void;
+  onSend: (text: string, spoken?: { edited: boolean }) => void; onNewChat?: () => void;
 }) {
   const listening = voice.state === "listening";
   const message = draft.text.trim();
@@ -61,7 +61,7 @@ export function Composer({ draft, setDraft, voice, busy, awaiting, onSend }: {
             aria-label={listening ? "Stop listening" : "Speak your order"}>
             <Icon name={listening ? "stop" : "mic"} />
           </button>
-          <textarea rows={1} aria-label="Message Genie" placeholder="What would you like to eat?" maxLength={1000} value={draft.text}
+          <textarea rows={1} autoFocus={busy} aria-label="Message Genie" placeholder="Dish, mood or budget" maxLength={1000} value={draft.text}
             aria-describedby="composer-hint" onKeyDown={onKeyDown}
             onChange={(e) => setDraft(e.target.value.trim() ? { ...draft, text: e.target.value } : { ...EMPTY, text: e.target.value })} />
           <button className="btn icon-only send" aria-disabled={busy || !message} aria-label="Send"><Icon name="send" /></button>
@@ -72,13 +72,16 @@ export function Composer({ draft, setDraft, voice, busy, awaiting, onSend }: {
               ? awaiting ? "Heard by voice. A spoken yes does not place an order, so press Approve on the ticket" : "Heard by voice. Check it, edit if needed, then send"
               : voice.canListen ? "Speak or type. Nothing is sent until you press send" : "Voice input is not available in this browser"}
           </p>
-          {voice.canSpeak && (
+          {(onNewChat || voice.canSpeak) && (
             <div className="voice-tools">
+              {onNewChat && <button type="button" className="btn quiet" disabled={busy} onClick={onNewChat}><Icon name="plus" />New chat</button>}
+              {voice.canSpeak && <>
               <button type="button" className="btn quiet" aria-pressed={voice.voiceReplies}
                 onClick={() => { if (voice.voiceReplies) voice.stopSpeaking(); voice.setVoiceReplies(!voice.voiceReplies); }}>
                 <Icon name={voice.voiceReplies ? "speaker" : "muted"} />Voice replies
               </button>
-              <button type="button" className="btn quiet" onClick={voice.replay}><Icon name="replay" />Replay</button>
+              {onNewChat && <button type="button" className="btn quiet" onClick={voice.replay}><Icon name="replay" />Replay</button>}
+              </>}
             </div>
           )}
         </div>

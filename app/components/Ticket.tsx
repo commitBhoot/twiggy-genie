@@ -157,18 +157,21 @@ export function TicketRail({ cart, approval, orders, budget, sheetOpen, inert, o
     rail.current?.scrollTo(0, 0);
   };
 
+  // the same when an order is cancelled or put away
+  useEffect(() => { if (sheetOpen && document.activeElement === document.body) rail.current?.focus({ preventScroll: true }); }, [orders, sheetOpen]);
+
   const active = orders.find(isActive) ?? orders[0];
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   const waiting = state === "awaiting" || state === "second";
   const [tone, summary, figure] = filled
     ? [state, waiting ? "Needs your approval" : state === "expired" ? HEADINGS.expired : `${count} ${count === 1 ? "item" : "items"} added to your cart`, `${rupees(cart!.total)}${waiting ? `, ${clock(left)}` : ""}`]
-    : active ? ["placed", STATUS_NAMES[active.status], rupees(active.total)] : [];
+    : active ? ["placed", active.status === "PLACED" ? "Order placed" : STATUS_NAMES[active.status], rupees(active.total)] : [];
   if (!tone) return null;
 
   return (
     <aside className={`rail ${sheetOpen ? "open" : ""}`} aria-label="Order ticket" inert={inert}>
       <button className={`ticket-bar ${tone}`} aria-expanded={sheetOpen} aria-controls="ticket-rail" onClick={onToggleSheet}>
-        <span key={summary}>{summary}</span><span className="num">{figure}</span><b>{sheetOpen ? "Close" : waiting ? "Review" : filled ? "View cart" : "Track order"}</b><Icon name="up" />
+        {sheetOpen ? <span>Your order</span> : <><span key={summary}>{summary}</span><span className="num">{figure}</span></>}<b>{sheetOpen ? "Close" : waiting ? "Review" : filled ? "View cart" : "Track order"}</b><Icon name="up" />
       </button>
       <div className="rail-scroll" id="ticket-rail" ref={rail} tabIndex={-1}>
         {filled && <CartTicket cart={cart!} approval={approval} left={left} state={state} budget={budget} toTop={toTop} {...actions} />}

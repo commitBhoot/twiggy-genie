@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useVoice } from "../voice/useVoice";
 import { api, ApiError } from "./api.ts";
 import { Chat } from "./Chat.tsx";
-import { Crave } from "./Crave.tsx";
 import { CreatorModal } from "./Creator.tsx";
 import { Composer, EMPTY, withTranscript, type Draft } from "./Composer.tsx";
 import { Ask, ConnectModal, MetricsModal, ProfileModal, TasteModal, type Question } from "./Dialogs.tsx";
 import { DishModal, type DishActions } from "./DishCard.tsx";
 import { Food } from "./Food.tsx";
 import { HostGroup, useGroup } from "./Group.tsx";
-import { Icon } from "./icons.tsx";
+import { Plate } from "./Plate.tsx";
+import { Icon, Mark } from "./icons.tsx";
 import { plain } from "./logic.ts";
-import { Sidebar } from "./Sidebar.tsx";
+import { refocus } from "./Modal.tsx";
+import { Avatar, Sidebar } from "./Sidebar.tsx";
 import { TicketRail } from "./Ticket.tsx";
 import type { Place, Suggestions, User } from "./types.ts";
 import { useChat } from "./useChat.ts";
@@ -19,7 +20,7 @@ import { useTicket } from "./useTicket.ts";
 
 type View = "profile" | "taste" | "metrics" | "connect" | "creator" | null;
 type Tab = keyof typeof TABS;
-const TABS = { food: "Food", genie: "Genie", crave: "Crave", group: "Group" };
+const TABS = { food: "Food", genie: "Genie", group: "Group" };
 
 export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
@@ -31,7 +32,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const [live, setLive] = useState("");
-  // the ticket, and on narrow screens the sidebar, are panels over the page
+  // the ticket and the account are panels over the page
   const [panel, setPanel] = useState<"menu" | "ticket" | null>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -81,10 +82,21 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     if (panel === "menu") document.querySelector<HTMLElement>(".sidebar-close")?.focus();
   }, [panel]);
 
+  // on the document: the focus is on neither panel nor page after a click on plain text
+  useEffect(() => {
+    if (!panel) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) closePanel(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [panel]);
+
+  // the button that opened the dialog is in the account panel, which has closed since
+  const closeView = () => { setView(null); refocus(".account"); };
+
   function closePanel() {
     setPanel(null);
     // what opened the panel takes focus back; the menu button is inert until the panel has closed
-    if (panel) requestAnimationFrame(() => (panel === "menu" ? menuButton.current : document.querySelector<HTMLElement>(".ticket-bar, .tabs [aria-current]"))?.focus());
+    if (panel) requestAnimationFrame(() => (panel === "menu" ? menuButton.current : document.querySelector<HTMLElement>(".ticket-bar") ?? document.querySelector<HTMLElement>(".tabs [aria-current]"))?.focus());
   }
 
   function send(message: string, spoken?: { edited: boolean }) {
@@ -119,32 +131,39 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
     inCart: (id) => ticket.cart?.items.find((i) => !i.for && i.dish_id === id)?.quantity ?? 0,
   };
 
+  // the box moves from the welcome panel to the bottom of the screen with the first message
+  const talking = chat.entries.some((e) => e.kind === "turn");
+  const composer = (
+    <Composer draft={draft} setDraft={setDraft} voice={voice} busy={chat.busy} awaiting={!!ticket.approval} onSend={send}
+      onNewChat={talking ? () => { voice.stopSpeaking(); chat.reset().then(() => { ticket.voidApproval(); setDraft(EMPTY); refocus(".composer textarea, .composer input"); }, fail); } : undefined} />
+  );
+
   return (
-    <div className="app" onKeyDown={(e) => { if (e.key === "Escape" && panel) closePanel(); }}>
-      <Sidebar user={user} orders={ticket.orders} open={panel === "menu"} inert={panel === "ticket"} busy={chat.busy} onClose={closePanel}
-        onNewChat={() => { closePanel(); setTab("genie"); voice.stopSpeaking(); chat.reset().then(() => { ticket.voidApproval(); setDraft(EMPTY); }, fail); }}
+    <div className="app">
+      <div className="backdrop" aria-hidden="true">{["Veg Dum Biryani", "Masala Dosa", "Pani Puri", "Paneer Butter Masala"].map((name) => <Plate key={name} name={name} large />)}</div>
+      <Sidebar user={user} orders={ticket.orders} open={panel === "menu"} inert={panel === "ticket"} onClose={closePanel}
         onReorder={(order) => { closePanel(); ticket.reorder(order); }}
         onView={(next) => { closePanel(); setView(next); }}
         onLogout={() => { voice.stopSpeaking(); api("auth/logout", "POST").then(reload, fail); }} />
 
       <div className="center" inert={panel !== null}>
         <header className="topbar">
-          <button ref={menuButton} className="btn icon-only" aria-label="Open menu" aria-expanded={panel === "menu"} aria-controls="sidebar" onClick={() => setPanel("menu")}><Icon name="menu" /></button>
+          <p className="wordmark"><Mark /><span>Twiggy Genie</span></p>
           <nav className="tabs" aria-label="Screens">
             {Object.entries(TABS).map(([key, name]) => <button key={key} aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key as Tab)}>{name}</button>)}
           </nav>
+          <button ref={menuButton} className="account" aria-label="Your account" aria-expanded={panel === "menu"} aria-controls="sidebar" onClick={() => setPanel("menu")}><Avatar name={user.name} /></button>
         </header>
         <main>
           <h1 className="sr-only">Twiggy Genie</h1>
           {tab === "genie" && (
             <>
-              <Chat entries={chat.entries} user={user} suggestions={suggestions} actions={dishActions} send={send} />
-              <Composer draft={draft} setDraft={setDraft} voice={voice} busy={chat.busy} awaiting={!!ticket.approval} onSend={send} />
+              <Chat entries={chat.entries} user={user} suggestions={suggestions} actions={dishActions} send={send} ask={!talking && composer} />
+              {talking && composer}
             </>
           )}
           {tab === "food" && <Food {...dishActions} user={user} place={place} visit={setPlace} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
-          {tab === "crave" && <Crave {...dishActions} user={user} visit={(next) => { setPlace(next); setTab("food"); }} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onCreate={() => setView("creator")} />}
-          {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
+          {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} onFood={() => { setTab("food"); refocus(".tabs [aria-current]"); }} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>
 
@@ -162,11 +181,11 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
 
       {dishId && <DishModal dishId={dishId} open={setDishId} add={ticket.add} onClose={() => setDishId(null)} />}
       {question && <Ask question={question} onClose={() => setQuestion(null)} />}
-      {view === "profile" && <ProfileModal user={user} onClose={() => setView(null)} onSaved={() => { ticket.voidApproval(); reload(); ticket.refresh(); }} />}
-      {view === "taste" && <TasteModal onClose={() => setView(null)} onForgotten={() => api<Suggestions>("recommendations").then(setSuggestions, fail)} />}
-      {view === "metrics" && <MetricsModal onClose={() => setView(null)} />}
-      {view === "creator" && <CreatorModal onClose={() => setView(null)} />}
-      {view === "connect" && <ConnectModal onClose={() => setView(null)} />}
+      {view === "profile" && <ProfileModal user={user} onClose={closeView} onSaved={() => { ticket.voidApproval(); reload(); ticket.refresh(); }} />}
+      {view === "taste" && <TasteModal onClose={closeView} onForgotten={() => api<Suggestions>("recommendations").then(setSuggestions, fail)} />}
+      {view === "metrics" && <MetricsModal onClose={closeView} />}
+      {view === "creator" && <CreatorModal onClose={closeView} />}
+      {view === "connect" && <ConnectModal onClose={closeView} />}
     </div>
   );
 }

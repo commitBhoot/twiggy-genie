@@ -70,7 +70,7 @@ export function CreatorModal({ onClose }: { onClose: () => void }) {
         </fieldset>
         {paid && <label>Brand name<input name="brand" required maxLength={40} /><span className="hint">Your post will say “Paid partnership with” this brand</span></label>}
         {error && <p className="error" role="alert"><Icon name="alert" />{error}</p>}
-        {sent && <p role="status">Sent for review. It is not in Crave yet.</p>}
+        {sent && <p role="status">Sent for review. It is not on the Food page yet.</p>}
         <div className="actions"><button className="btn primary" disabled={busy}>Send for review</button></div>
       </form>
 

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { refocus } from "./Modal.tsx";
 import { api, ApiError } from "./api.ts";
 import type { Question } from "./Dialogs.tsx";
 import { Icon } from "./icons.tsx";
 import { rupees, STATUS_NAMES } from "./logic.ts";
 import { MenuRow } from "./MenuRow.tsx";
+import { Plate } from "./Plate.tsx";
 import type { Group } from "./types.ts";
 
 const REFRESH_MS = 4000;
@@ -49,8 +51,8 @@ export function useGroup(path: string | null) {
 }
 
 /** The host's screen. Approval stays on the ticket, the same as for any order. */
-export function HostGroup({ hosted: { group, setGroup, error, load }, empty, friendsFood, onChange, onReview, fail, tell, ask }: {
-  hosted: ReturnType<typeof useGroup>; empty: boolean; friendsFood: boolean; onChange: () => void; onReview: () => void; fail: (error: unknown) => void; tell: (text: string) => void; ask: (question: Question) => void;
+export function HostGroup({ hosted: { group, setGroup, error, load }, empty, friendsFood, onChange, onReview, onFood, fail, tell, ask }: {
+  hosted: ReturnType<typeof useGroup>; empty: boolean; friendsFood: boolean; onChange: () => void; onReview: () => void; onFood: () => void; fail: (error: unknown) => void; tell: (text: string) => void; ask: (question: Question) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const end = (title: string, body: string) => ask({
@@ -62,14 +64,15 @@ export function HostGroup({ hosted: { group, setGroup, error, load }, empty, fri
   if (group === undefined) return <section className="group"><p role="status">Loading</p></section>;
   if (!group) {
     return (
-      <section className="group">
+      <section className="group group-start">
+        <div className="food-table" aria-hidden="true"><Plate name="Veg Thali" large /><Plate name="Chicken Kathi Roll" large /><Plate name="Paneer Butter Masala" large /></div>
         <h2>Order with friends</h2>
         <p className="lede">Send a link, and everyone adds their own food to your ticket. Each dish is checked against the rules of the person eating it, and only you can approve the order.</p>
         {empty && <p>Add one dish first, so your friends know which restaurant it is.</p>}
-        <button className="btn primary" disabled={empty || busy} onClick={() => {
+        {empty ? <button className="btn primary" onClick={onFood}>Choose a dish</button> : <button className="btn primary" disabled={busy} onClick={() => {
           setBusy(true);
-          api<Group>("group", "POST").then(setGroup, fail).finally(() => setBusy(false));
-        }}>Start a group order</button>
+          api<Group>("group", "POST").then((g) => { setGroup(g); refocus(".group h2"); }, fail).finally(() => setBusy(false));
+        }}>Start a group order</button>}
         {friendsFood && (
           <>
             <p>The last link has ended, but your friends’ dishes are still on your ticket. Start again to give them a new link.</p>
@@ -82,7 +85,7 @@ export function HostGroup({ hosted: { group, setGroup, error, load }, empty, fri
   const link = `${location.origin}/group/${group.group_id}`;
   return (
     <section className="group">
-      <h2>{group.people.length > 1 ? `Eating with ${group.people.slice(1).map((p) => p.name).join(", ")}` : "Invite your friends"}</h2>
+      <h2 tabIndex={-1}>{group.people.length > 1 ? `Eating with ${group.people.slice(1).map((p) => p.name).join(", ")}` : "Invite your friends"}</h2>
       <p className="lede">From {group.restaurant ?? "a restaurant you have not picked yet"}. The link works for 6 hours.</p>
       <div className="invite">
         <input readOnly aria-label="Invite link" value={link} onFocus={(e) => e.currentTarget.select()} />
