@@ -243,7 +243,7 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .poster .crave-actions .btn:not(.crave-add) { border: 2px solid; background: var(--field); }
 @media (max-width: 767px) {
   .poster { padding: 8px 12px 12px; }
-  .poster-views { left: auto; right: 4px; width: 88px; height: 88px; }
+  .poster-views { left: min(50% + min(50cqw, 50cqh) - 40px, 100% - 90px); width: 88px; height: 88px; }
   .poster-views strong { font-size: 17px; line-height: 20px; }
   .poster-said { padding: 8px 14px; }
   .poster-said blockquote { font-size: 17px; line-height: 22px; }
