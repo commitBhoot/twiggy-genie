@@ -165,11 +165,14 @@ test("Reels has only dishes with a video, each from our own restaurants and safe
   const { shows } = await import("../lib/shorts.ts");
   const user = await person({ city: "Mumbai", diet: "veg", allergens: ["dairy"] });
   const dishes = await feed(user, { reels: true });
-  assert.deepEqual(dishes.map((d) => d.trend?.id), ["bbbbbbbbbbb", "aaaaaaaaaaa"].slice(0, dishes.length));
+  assert.deepEqual(dishes.map((d) => d.trend?.id), ["bbbbbbbbbbb"]);
   assert.ok(dishes.length && dishes.every((d) => d.veg_type === "veg" && !d.allergens.includes("dairy") && !d.special));
   const ours = new Set((await q("select name from restaurants where city='Mumbai'")).map((r) => r.name));
   assert.ok(dishes.every((d) => ours.has(d.restaurant_name)));
-  assert.equal(new Set(dishes.map((d) => d.restaurant_name)).size, dishes.length);
+  const options = dishes[0].options!;
+  assert.equal(options[0].dish_id, dishes[0].dish_id, "the poster's own dish comes first");
+  assert.ok(options.length > 1 && options.length <= 6 && /^Masala Dosa/.test(options[0].name) && options.every((o) => /Masala Dosa/.test(o.name) && ours.has(o.restaurant_name) && o.veg_type === "veg" && !o.allergens.includes("dairy")));
+  assert.equal(new Set(options.map((o) => o.restaurant_name)).size, options.length, "each restaurant once");
   const biryani = { about: "biryani", id: "x", channel: "c", said: "", views: 1, paid: false, meat: true };
   assert.equal(shows(biryani, { name: "Veg Biryani", veg_type: "veg" }), false, "no meat video on a vegetarian dish");
   assert.equal(shows(biryani, { name: "Chicken Biryani", veg_type: "nonveg" }), true);
@@ -184,6 +187,8 @@ test("a dish is not lost when there are more videos than places, and creators ke
   for (const name of ["Masala Dosa", "Pav Bhaji", "Gulab Jamun", "Dal Makhani"]) assert.ok(names.has(name), `${name} is still in the feed`);
   const reels = await feed(user, { reels: true });
   assert.equal(new Set(reels.map((d) => d.dish_id)).size, reels.length);
+  assert.equal(reels.filter((d) => d.trend).length, 5, "five trending ones");
+  assert.equal(new Set(reels.map((d) => d.trend!.about)).size, 5, "each a different food");
   const dish = { id: reels[0].dish_id };
   const id = await live(await person({ city: "Bengaluru" }), dish, { url: "https://www.youtube.com/shorts/ccccccccccc" });
   assert.ok((await feed(user, { reels: true })).some((d) => d.post?.id === id));
@@ -198,6 +203,15 @@ test("a bad answer from YouTube never replaces a good list", async () => {
   assert.deepEqual((await q("select videos from feeds"))[0].videos, before);
   const [{ hours }] = await q("select extract(epoch from now() - asked_at)::int / 3600 hours from feeds");
   assert.equal(hours, 2, "it tries again after 4 hours, not at once");
+});
+
+test("a reel that runs the food down is left out", async () => {
+  const { putsOff } = await import("../lib/shorts.ts");
+  for (const title of ["🤢 Worst Food Combo: Chocolate Wafer & Pav Bhaji", "Unhealthy Street Food Alert – Pav Bhaji!", "Pav Bhaji scam 😤", "Never eat this biryani", "Nakli paneer"]) assert.ok(putsOff(title), title);
+  for (const title of ["Best pav bhaji in Mumbai", "Don’t miss this dosa", "Pav Bhaji - Most Famous Indian Street Food", "Christmas Tree Brownies"]) assert.ok(!putsOff(title), title);
+  process.env.YOUTUBE_API_KEY = "test-key";
+  await q("update feeds set videos=$1", [JSON.stringify([{ about: "pav bhaji", id: "v1", channel: "c", said: "Worst Food Combo", views: 9, paid: false, meat: false }, { about: "pav bhaji", id: "v2", channel: "c", said: "Buttery pav bhaji", views: 5, paid: false, meat: false }])]);
+  assert.deepEqual((await feed(await person(), { reels: true })).flatMap((d) => d.trend?.id ?? []), ["v2"], "also when it was already saved");
 });
 
 test("videos made with AI are left out, and names that only end in ai are not", async () => {

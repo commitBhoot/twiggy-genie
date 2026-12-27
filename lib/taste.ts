@@ -237,10 +237,10 @@ function todaysSpecial(judged: Judged[], city: string, day: string) {
   return j && show("Today's special", j, [...bargain(j), `Rated ${j.d.rating}`]);
 }
 
-type CraveCard = ReturnType<typeof show> & { saved: boolean; special?: boolean; post?: Omit<Post, "dish_id">; trend?: Short };
+type CraveCard = ReturnType<typeof show> & { saved: boolean; special?: boolean; post?: Omit<Post, "dish_id">; trend?: Short; options?: CraveCard[] };
 /**
  * The Crave feed: one dish at a time, best first, without what was skipped this week. `saved` shows only saved dishes that can be ordered now.
- * `reels` shows only dishes that a video is about. The video itself is not shown: its words are quoted, the restaurant, dish, photo and price are ours.
+ * `reels` shows only dishes that a video is about. Five trending ones, then creators. The video itself is not shown: its words are quoted, the restaurant, dish, photo and price are ours.
  * Today's special comes first. Creator posts and trending Shorts go in between, and only on dishes that already passed this person's rules.
  */
 export async function crave(user: User, { craving, saved, reels }: { craving?: Craving; saved?: boolean; reels?: boolean } = {}, extra: string[] = [], now = new Date()): Promise<{ dishes: CraveCard[] }> {
@@ -258,26 +258,32 @@ export async function crave(user: User, { craving, saved, reels }: { craving?: C
   // creators first, so that a trending video never takes the dish someone made a post about
   const made: CraveCard[] = [];
   for (const { dish_id, ...post } of posts) {
-    if (made.length === (reels ? 20 : 5)) break;
+    if (made.length === 5) break;
     made.push(...take(fits.find((j) => j.d.dish_id === dish_id)).map((d) => ({ ...d, post })));
   }
   const hot: CraveCard[] = [];
   const kitchens = new Set<string>();
   const used = new Set<string>();
-  // in Reels the top video of every food comes first, then the second of each, so one food does not come twice in a row
-  const nth = trends.map((t, i) => trends.slice(0, i).filter((other) => other.about === t.about).length);
-  for (const trend of reels ? trends.map((t, i) => ({ t, i })).sort((a, b) => nth[a.i] - nth[b.i]).map(({ t }) => t) : trends) {
-    if (hot.length === (reels ? 20 : 3)) break;
-    if (!reels && used.has(trend.about)) continue;
-    const able = fits.filter((j) => !shown.has(j.d.dish_id) && shows(trend, { name: j.name, veg_type: j.d.veg_type }));
+  for (const trend of trends) {
+    if (hot.length === (reels ? 5 : 3)) break;
+    if (used.has(trend.about)) continue;
+    const able = fits.filter((j) => !shown.has(j.d.dish_id) && shows(trend, { name: j.name, veg_type: j.d.veg_type }))
+      .sort((a, b) => Number(baseName(b.name).toLowerCase() === trend.about) - Number(baseName(a.name).toLowerCase() === trend.about)); // a masala dosa before a Mysore masala dosa
     const j = able.find((x) => !kitchens.has(x.d.restaurant_name)) ?? able[0]; // a different restaurant for each video while there are any
     if (!j) continue;
     kitchens.add(j.d.restaurant_name);
     used.add(trend.about);
     hot.push(...take(j).map((d) => ({ ...d, trend })));
   }
-  const between = Array.from({ length: 20 }, (_, i) => [...hot.slice(i, i + 1), ...made.slice(i, i + 1)]).flat();
-  if (reels) return { dishes: between };
+  if (reels) {
+    // the dish on the poster first, then the best one of every other restaurant that has it
+    const options = (first: CraveCard, same: (j: Judged) => boolean) => {
+      const places = new Set([first.restaurant_name]);
+      return [first, ...fits.filter((j) => same(j) && !places.has(j.d.restaurant_name) && places.add(j.d.restaurant_name)).slice(0, 5).map(card)];
+    };
+    return { dishes: [...hot, ...made].map((d) => ({ ...d, options: options(d, (j) => (d.trend ? shows(d.trend, { name: j.name, veg_type: j.d.veg_type }) : baseName(j.name) === baseName(d.name))) })) };
+  }
+  const between = Array.from({ length: 5 }, (_, i) => [...hot.slice(i, i + 1), ...made.slice(i, i + 1)]).flat();
   const plain = distinct(fits).filter((j) => !shown.has(j.d.dish_id)).slice(0, 20).map(card);
   // two ordinary dishes, then one with a video
   const dishes: CraveCard[] = [...special];

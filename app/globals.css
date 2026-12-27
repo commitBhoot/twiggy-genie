@@ -221,23 +221,36 @@ summary { width: fit-content; padding: 2px 0; color: var(--muted); font-size: 13
 .crave-kind .diet, .crave-kind .diet svg { color: inherit; }
 .crave-info h3 { margin-bottom: 4px; font: 500 48px/48px var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
 .crave-info h3 .link { text-decoration: none; }
-/* a reel as a street poster: matchbox rays, the dish shouted, what the creator said on a pasted slip */
-.poster { --paper: #fff7e3; --ink: #2b1d05; --print: color-mix(in srgb, var(--soft) 50%, var(--field)); align-items: center; container-type: size; padding: 16px 16px 20px; text-align: center; overflow: hidden; background-image: repeating-conic-gradient(from 5deg at 50% 46%, var(--print) 0 10deg, transparent 10deg 20deg); }
+/* reels as street posters: matchbox rays, the dish shouted, what the creator said on a pasted slip */
+.reels { flex: 1; min-height: 0; overflow-y: auto; }
+.slider { --wide: min(82cqw, 380px); position: relative; display: flex; gap: 16px; overflow-x: auto; padding: 16px calc(50% - var(--wide) / 2); scroll-snap-type: x mandatory; scrollbar-width: none; }
+.crave { container-type: inline-size; }
+.poster { --paper: #fff7e3; --ink: #2b1d05; --print: color-mix(in srgb, var(--soft) 50%, var(--field)); --focus: currentColor; display: flex; flex: 0 0 var(--wide); flex-direction: column; align-items: center; height: clamp(380px, 58vh, 520px); container-type: size; padding: 16px; border-radius: 16px; text-align: center; overflow: hidden; scroll-snap-align: center; background-image: repeating-conic-gradient(from 5deg at 50% 46%, var(--print) 0 10deg, transparent 10deg 20deg); transition: transform 200ms, opacity 200ms; }
 .poster:nth-child(even) { background-image: radial-gradient(var(--print) 32%, transparent 34%); background-size: 28px 28px; }
+.poster[aria-current="false"] { transform: scale(0.92); opacity: 0.6; cursor: pointer; }
 .poster .crave-label { margin: 0 4px 4px; }
-.poster h3 { font: 700 min(23cqw, 15cqh, 136px)/0.86 var(--sans); font-stretch: 75%; letter-spacing: -0.02em; text-wrap: balance; }
-.poster h3 .link { text-align: center; text-decoration: none; }
+.poster h3 { font: 700 min(22cqw, 15cqh, 88px)/0.88 var(--sans); font-stretch: 75%; letter-spacing: -0.02em; text-wrap: balance; }
 .poster-art { position: relative; container-type: size; display: grid; place-items: center; flex: 1; width: 100%; min-height: 0; margin-top: 8px; }
 .poster-art .plate { width: min(100cqw, 100cqh); height: auto; aspect-ratio: 1; border: 6px solid var(--paper); border-radius: 50%; object-fit: cover; }
-.poster-views { position: absolute; top: 4%; left: calc(50% + min(50cqw, 50cqh) - 40px); display: grid; place-content: center; width: 104px; height: 104px; border-radius: 50%; background: var(--strong); color: var(--on-strong); font: 500 13px/16px var(--mono); transform: rotate(9deg); }
-.poster-views strong { font: 700 20px/22px var(--sans); font-stretch: 75%; }
-.poster-said { position: relative; max-width: min(92%, 460px); margin: -24px 0 0; padding: 12px 20px; background: var(--paper); color: var(--ink); --focus: var(--ink); transform: rotate(-2deg); }
+.poster-views { position: absolute; top: 4%; left: min(50% + min(50cqw, 50cqh) - 40px, 100% - 88px); display: grid; place-content: center; width: 88px; height: 88px; border-radius: 50%; background: var(--strong); color: var(--on-strong); font: 500 13px/16px var(--mono); transform: rotate(9deg); }
+.poster-views strong { font: 700 17px/20px var(--sans); font-stretch: 75%; }
+.poster-said { position: relative; max-width: 100%; margin: -24px 0 0; padding: 8px 16px; background: var(--paper); color: var(--ink); --focus: var(--ink); transform: rotate(-2deg); }
 .poster:nth-child(even) .poster-said { transform: rotate(1.5deg); }
 .poster:nth-child(even) .poster-views { transform: rotate(-9deg); }
-.poster-said blockquote { display: -webkit-box; overflow: hidden; margin: 0; font: 500 20px/26px var(--serif); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.poster-said blockquote { display: -webkit-box; overflow: hidden; margin: 0; font: 500 17px/22px var(--serif); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .poster-said figcaption { font-size: 14px; line-height: 20px; }
-.poster-place { margin-top: 16px; padding: 0 12px; font: 700 min(8cqw, 32px)/1.2 var(--sans); font-stretch: 75%; }
-.poster .crave-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 12px; }
+.poster-place { margin-top: 12px; font: 700 26px/32px var(--sans); font-stretch: 75%; }
+.slider-steps { display: flex; align-items: center; justify-content: center; }
+.slider-steps .btn { width: 44px; min-height: 44px; padding: 0; border: 0; background: none; }
+.slider-steps .btn[aria-disabled="true"] { opacity: 0.4; }
+.slider-steps .next .icon { transform: scaleX(-1); }
+.dot { display: grid; place-items: center; width: 28px; height: 44px; padding: 0; border: 0; background: none; }
+.dot::before { content: ""; width: 10px; height: 10px; border: 2px solid currentColor; border-radius: 50%; }
+.dot[aria-pressed="true"]::before { background: currentColor; }
+.reel-options h2 { margin-bottom: 8px; }
+.reel-options { max-width: 640px; margin: 0 auto; padding: 8px 24px 32px; }
+@media (max-width: 767px) { .reel-options { padding: 8px 16px 24px; } }
+.crave-facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 12px; }
 .poster .diet, .poster .diet svg { color: inherit; }
 .poster .crave-actions { width: min(100%, 460px); }
 .poster .crave-actions .btn:not(.crave-add) { border: 2px solid; background: var(--field); }

@@ -139,7 +139,7 @@ export function Shop({ user, reload }: { user: User; reload: () => void }) {
             </>
           )}
           {tab === "food" && <Food {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onAddress={() => setView("profile")} askGenie={(text) => { setTab("genie"); if (chat.busy) setDraft({ text, spoken: null }); else send(text); }} />}
-          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} onCreate={() => setView("creator")} />}
+          {tab === "crave" && <Crave {...dishActions} user={user} fail={fail} less={(dish) => { ticket.setQuantity(dish, -1); }} onCreate={() => setView("creator")} />}
           {tab === "group" && <HostGroup hosted={hosted} friendsFood={!!ticket.cart?.items.some((i) => i.for)} empty={!ticket.cart?.items.length} onChange={ticket.refresh} onReview={ticket.review} fail={fail} tell={(text) => setToast({ text, error: false })} ask={setQuestion} />}
         </main>
       </div>

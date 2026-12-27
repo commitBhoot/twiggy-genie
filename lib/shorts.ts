@@ -16,6 +16,9 @@ const hasMeat = (about: string, title: string) => MEAT.test(title) || /chicken/.
 const AI = /\bA\.?I\b|[a-z]AI\b|\bA[Ii][A-Z][a-z]|एआई/;
 const MADE = /#ai\b|\bai[ -]?(?:generated|videos?|art|cooking|food|story|stories|animation|made|recipes?|short)|ghibli|midjourney|\bveo ?\d|\bsora\b|kling|animat|cartoon|pixar|anime\b|\bcgi\b|\b3d\b|generated|synthetic|artificial intelligence/i;
 export const isMade = (...words: string[]) => words.some((w) => AI.test(w) || MADE.test(w));
+/** A title that runs the food down, like "Worst Food Combo", has no place above an order button. */
+const PUTS_OFF = /\bworst\b|unhealthy|\bgross\b|disgust|\byuck|\bdirty\b|unhygienic|poison|\bexpired\b|adulterat|\b(?:never|don['’]?t) (?:eat|try|buy)|\balert\b|\bscam\b|\bfake\b|cockroach|\binsects?\b|vomit|\bruin|\bbekar\b|\bgand[ai]\b|\bghatiya\b|\bnakli\b|गंद[ाी]|घटिया|बेकार|नकली|🤢|🤮/iu;
+export const putsOff = (title: string) => PUTS_OFF.test(title);
 /** What the creator wrote above the video, without hashtags and the newest emoji, which older phones and Windows 10 show as an empty box. */
 export const said = (title: string) => {
   const words = title.replace(/[#|]\S*|[\uFFFC\u{1F979}\u{1FA70}-\u{1FAFF}]/gu, " ").replace(/\s+/g, " ").trim();
@@ -53,7 +56,7 @@ async function fetchShorts(old: Short[]): Promise<Short[]> {
     // YouTube has no "is a Short" field: a Short is upright and at most 3 minutes. The title must name the dish, as search also returns loose matches
     const title = String(v.snippet?.title ?? "").replace(/#/g, ""), about = Object.keys(SEARCHES).find((a) => SEARCHES[a].test(title));
     if (!about || !v.statistics?.viewCount || seconds(v.contentDetails?.duration) > 180 || !(+v.player?.embedHeight > +v.player?.embedWidth)) return [];
-    if (isMade(v.snippet.title, v.snippet.channelTitle, v.snippet.description ?? "", (v.snippet.tags ?? []).join(" "))) return [];
+    if (putsOff(v.snippet.title) || isMade(v.snippet.title, v.snippet.channelTitle, v.snippet.description ?? "", (v.snippet.tags ?? []).join(" "))) return [];
     return [{ about, id: v.id, said: said(v.snippet.title), channel: String(v.snippet.channelTitle).trim().slice(0, 80), views: +v.statistics.viewCount, paid: !!v.paidProductPlacementDetails?.hasPaidProductPlacement, meat: hasMeat(about, title) }];
   });
   const perFood = new Map<string, number>();
@@ -88,7 +91,7 @@ export const refreshShorts = (): Promise<void> => (!process.env.YOUTUBE_API_KEY 
 const kept = remember<Short[]>(() => Number(process.env.CATALOGUE_SECONDS ?? 30));
 /** What was last fetched. After two days without news it is not trending any more. A failure only means no Shorts. */
 export const trending = (): Promise<Short[]> => (!process.env.YOUTUBE_API_KEY ? Promise.resolve([]) : kept("all", () =>
-  q("select videos from feeds where name='reels' and got_at > now() - interval '2 days'").then(([feed]) => feed?.videos ?? [], (error) => {
+  q("select videos from feeds where name='reels' and got_at > now() - interval '2 days'").then(([feed]) => (feed?.videos ?? []).filter((v: Short) => !putsOff(v.said)), (error) => {
     console.error("Shorts:", (error as Error).message);
     return [];
   })));
