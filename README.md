@@ -6,6 +6,8 @@ Order food from any MCP client, or from the built-in Genie chat. A commerce API,
 
 Why the confirmation id lives in code, and how Genie decides to ask or act: [ARCHITECTURE.md](ARCHITECTURE.md). What the evals got wrong and what changed: [below](#what-failed-and-what-changed). Extras: voice, Hindi and Hinglish, group orders, and suggestions by time of day and weather.
 
+![The food page: search, location and the allergy filter](docs/screenshot.png)
+
 ## Run locally
 
 Needs Node 24 or newer.
